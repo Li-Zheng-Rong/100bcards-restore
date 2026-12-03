@@ -1235,4 +1235,23 @@ for(const [locale,label] of Object.entries({
   "vi":"Mở tất cả gói cơ bản",
   "th":"เปิดแพ็กพื้นฐานทั้งหมด",
 }))I18N[locale].words['基础包连抽']=label;
+Object.assign(I18N.en.words,{
+  '存档管理':'Save Data',
+  '当前存档':'Current save',
+  '导出存档':'Export save',
+  '下载 JSON':'Download JSON',
+  '复制 JSON':'Copy JSON',
+  '导入存档':'Import save',
+  '粘贴存档 JSON 内容…':'Paste save JSON…',
+  '选择文件':'Choose file',
+  '读取文本':'Validate text',
+  '请先选择存档文件或粘贴 JSON':'Choose a file or paste save JSON first',
+  '存档格式无效，无法导入':'Invalid save format',
+  '存档校验通过，请确认导入':'Save validated. Confirm to import.',
+  '即将覆盖当前存档':'Will overwrite current save',
+  '确认覆盖导入':'Confirm & import',
+  '已开始下载存档文件':'Download started',
+  '写入浏览器存储失败':'Failed to write localStorage',
+  '读取文件失败':'Failed to read file',
+});
 }

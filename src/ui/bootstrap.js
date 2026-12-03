@@ -10,6 +10,7 @@ import { renderMarket } from './market.js';
 import { batchOpening, presentBatchCard } from './pack-opener.js';
 import { renderTray } from './tray.js';
 import { renderTrophies } from './trophies.js';
+import { SAVE_ICON, openSaveTransfer } from './save-transfer.js';
 import { byId } from '../utils/dom.js';
 
 /* ---------- the language button and switching ---------- */
@@ -22,6 +23,7 @@ const paintAboutButton=()=>{
 
 function showAbout(){
   openDialog('关于',`<nav class="about-links">
+    <button type="button" class="about-nav" data-save-transfer="open"><span class="about-nav-icon">${SAVE_ICON}</span><span>存档管理</span><span class="about-chevron" aria-hidden="true">›</span></button>
     <a class="about-nav" href="/privacy" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('shield')}</span><span>隐私政策</span><span class="about-chevron" aria-hidden="true">›</span></a>
     <a class="about-nav" href="/contact" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('mail')}</span><span>联系</span><span class="about-chevron" aria-hidden="true">›</span></a>
   </nav>`);
@@ -156,6 +158,8 @@ byId('langButton').addEventListener('click',()=>{
   openDialog('语言',`<div class="lang-list">${LANGS.map(([code,name])=>`<button type="button" class="lang-item${code===LANG?' on':''}" data-lang="${code}" lang="${code}">${name}</button>`).join('')}</div>`);
 });
 byId('dialogBody').addEventListener('click',event=>{
+  const saveBtn=event.target.closest('[data-save-transfer="open"]');
+  if(saveBtn){sfx('nav');openSaveTransfer(showAbout);return;}
   const b=event.target.closest('[data-lang]');if(!b)return;
   sfx('tick');dialog.close();setLang(b.dataset.lang);
 });

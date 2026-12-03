@@ -28,6 +28,7 @@ console.log(`Syntax check passed for ${files.length} JS/MJS files.`);
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 const { loadPerson } = await import(pathToFileURL(path.join(ROOT, 'src/core/population.js')).href);
 const { PACK_KINDS } = await import(pathToFileURL(path.join(ROOT, 'src/core/packs.js')).href);
+const { exportSaveJson, parseSaveJson } = await import(pathToFileURL(path.join(ROOT, 'src/core/storage.js')).href);
 const { registerAllLocales, I18N, trIn } = await import(pathToFileURL(path.join(ROOT, 'src/i18n/index.js')).href);
 
 registerAllLocales();
@@ -37,5 +38,13 @@ if (newton.name !== '艾萨克·牛顿' || newton.tier !== 4) {
 }
 if (Object.keys(I18N).length !== 16 || trIn('en', '1000亿分之一') !== '1 in 100 Billion') {
   throw new Error('Unexpected i18n verification output');
+}
+const exported = exportSaveJson();
+const parsed = parseSaveJson(exported);
+if (!parsed.ok || parsed.stats.level !== 1) {
+  throw new Error('Save export/import round-trip check failed');
+}
+if (parseSaveJson('{}').ok || parseSaveJson('not json').ok) {
+  throw new Error('Invalid save input should be rejected');
 }
 console.log(`Core & i18n check passed (${Object.keys(PACK_KINDS).length} pack kinds, ${Object.keys(I18N).length} locales).`);

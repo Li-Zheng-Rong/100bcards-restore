@@ -80,6 +80,7 @@ const BUNDLE_ORDER = [
   'src/ui/share-gift.js',
   'src/ui/level-chest.js',
   'src/ui/trophies.js',
+  'src/ui/save-transfer.js',
   'src/ui/bootstrap.js',
   'src/main.js',
 ];
