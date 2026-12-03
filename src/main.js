@@ -1,6 +1,6 @@
-// Application entry point: initializes locales, UI modules, and startup choreography.
+// Application entry point: initializes active locale, UI modules, and startup choreography.
 
-import { registerAllLocales } from './i18n/index.js';
+import { detectLang, ensureLocale, setLang } from './i18n/index.js';
 import { initPendingState } from './ui/pack-opener.js';
 import { initInterface } from './ui/interface.js';
 import { initTray } from './ui/tray.js';
@@ -13,7 +13,9 @@ import './ui/share-gift.js';
 import './audio/synth.js';
 import './render/fx.js';
 
-registerAllLocales();
+const initialLang = detectLang();
+await ensureLocale(initialLang);
+setLang(initialLang, false, false);
 initPendingState();
 initInterface();
 initTray();

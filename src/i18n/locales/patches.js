@@ -34,7 +34,7 @@ for(const [lang,template] of Object.entries({
   tr:'Doğum yeri: $1',
   vi:'Sinh tại $1',
   th:'เกิดที่$1',
-}))I18N[lang].pats.birthplace=template;
+}))if(I18N[lang])I18N[lang].pats.birthplace=template;
 
 // Historical pack names are shared by the pack artwork, market and inventory.
 {
@@ -56,7 +56,7 @@ for(const [lang,template] of Object.entries({
     ['tr','Altın Efsaneler Paketi','Avrupa Efsaneleri Paketi','Asya Efsaneleri Paketi','Amerika Kıtası Efsaneleri Paketi','Efsaneler Paketi'],
     ['vi','Gói Danh Nhân Vàng','Gói Danh Nhân Châu Âu','Gói Danh Nhân Châu Á','Gói Danh Nhân Châu Mỹ','Gói Danh Nhân'],
     ['th','แพ็กบุคคลสำคัญทองคำ','แพ็กบุคคลสำคัญยุโรป','แพ็กบุคคลสำคัญเอเชีย','แพ็กบุคคลสำคัญทวีปอเมริกา','แพ็กบุคคลสำคัญ'],
-  ])names.forEach((name,i)=>{I18N[lang].words[name]=labels[i];});
+  ])if(I18N[lang])names.forEach((name,i)=>{I18N[lang].words[name]=labels[i];});
 }
 
 // Wu Zetian's titles and wish during her years as Gaozong's empress.
@@ -77,12 +77,13 @@ for(const [lang,wish,...titles] of [
   ['vi','Mong bệ hạ sớm khỏe hơn, để cả nhà có thể yên ổn ăn cùng nhau một bữa.','Tài nhân','Ni cô','Chiêu nghi','Hoàng hậu','Hoàng thái hậu'],
   ['th','ขอให้ฝ่าบาททรงดีขึ้นเร็ว ๆ จะได้กินข้าวพร้อมหน้ากันอย่างสบายใจ','พระสนมในวัง','ภิกษุณี','พระสนมเจาอี๋','พระมเหสี','พระพันปีหลวง'],
 ]){
+  if(!I18N[lang])continue;
   const words=I18N[lang].words;
   words[WU_ZETIAN_EMPRESS_WISH.text]=wish;
   titles.forEach((title,i)=>{words[WU_ZETIAN_ROLES[i][1]]??=title;});
 }
 
-Object.assign(I18N.en.words,{"希望母亲少为家里的事操心": "I hope my mother has fewer worries at home.", "想把军事课程学好，早日回国": "I want to finish my military studies and return home soon.", "希望自己能带好手下的队伍": "I hope I can lead my own troops well.", "希望手下那些将领能真正听从我的调遣": "I hope the generals under me will actually follow my orders.", "希望今晚能少收到几封战事失利的电报": "I hope fewer telegrams bring bad news from the front tonight.", "想知道自己究竟是从哪一步开始走错的": "I want to know where I first went wrong.", "希望手头的事情能一件件安排妥当": "I hope I can put my affairs in order, one by one.", "希望有一天还能回故乡看看": "I hope I can visit my hometown again someday.", "参考军事训练与较长寿命，未设定为顶尖体能。": "Based on military training and a long life; not exceptional athletic ability.", "参考军政组织与权力协调能力，同时考虑重大决策的局限。": "Based on military and political organization and coordination of power, with limitations in major decisions.", "游戏估值：长期政治与战争压力，无法直接测量个人幸福。": "Game estimate: long-term political and wartime pressure; personal happiness cannot be measured directly.", "参考其在二十世纪中国近现代史中的广泛知名度。": "Based on his wide recognition in twentieth-century Chinese history.", "游戏估值，依据历史照片。": "Game estimate based on historical photographs.", "游戏估值：较长寿命与政治际遇，亦经历重大挫折。": "Game estimate: longevity and political opportunities, alongside major setbacks.", "军校校长": "Military academy commandant", "国民政府主席": "Chairman of the Nationalist Government", "统帅": "Commander-in-chief", "军人": "Military officer", "总统": "President", "蒋介石": "Chiang Kai-shek"});
+if(I18N.en)Object.assign(I18N.en.words,{"希望母亲少为家里的事操心": "I hope my mother has fewer worries at home.", "想把军事课程学好，早日回国": "I want to finish my military studies and return home soon.", "希望自己能带好手下的队伍": "I hope I can lead my own troops well.", "希望手下那些将领能真正听从我的调遣": "I hope the generals under me will actually follow my orders.", "希望今晚能少收到几封战事失利的电报": "I hope fewer telegrams bring bad news from the front tonight.", "想知道自己究竟是从哪一步开始走错的": "I want to know where I first went wrong.", "希望手头的事情能一件件安排妥当": "I hope I can put my affairs in order, one by one.", "希望有一天还能回故乡看看": "I hope I can visit my hometown again someday.", "参考军事训练与较长寿命，未设定为顶尖体能。": "Based on military training and a long life; not exceptional athletic ability.", "参考军政组织与权力协调能力，同时考虑重大决策的局限。": "Based on military and political organization and coordination of power, with limitations in major decisions.", "游戏估值：长期政治与战争压力，无法直接测量个人幸福。": "Game estimate: long-term political and wartime pressure; personal happiness cannot be measured directly.", "参考其在二十世纪中国近现代史中的广泛知名度。": "Based on his wide recognition in twentieth-century Chinese history.", "游戏估值，依据历史照片。": "Game estimate based on historical photographs.", "游戏估值：较长寿命与政治际遇，亦经历重大挫折。": "Game estimate: longevity and political opportunities, alongside major setbacks.", "军校校长": "Military academy commandant", "国民政府主席": "Chairman of the Nationalist Government", "统帅": "Commander-in-chief", "军人": "Military officer", "总统": "President", "蒋介石": "Chiang Kai-shek"});
 // Localized profile and legacy wishes have their own keys, independent of card IDs and ages.
 for(const [zh,translations] of [
   ["想把听来的海上故事从头讲完", {"ja": "聞いた海の話を、初めから最後まで語りたい。"}],
@@ -418,7 +419,7 @@ for(const [zh,translations] of [
   ["希望手头的事情能一件件安排妥当", {"ja": "手元のことを一つずつ、きちんと片づけられますように。", "ko": "손에 쥔 일들을 하나씩 잘 정리할 수 있으면 좋겠다.", "es": "Espero dejar en orden todos mis asuntos, uno por uno.", "pt": "Espero pôr meus assuntos em ordem, um de cada vez.", "fr": "J’espère pouvoir mettre mes affaires en ordre, une par une.", "de": "Ich hoffe, meine Angelegenheiten nach und nach in Ordnung bringen zu können.", "it": "Spero di sistemare le questioni in sospeso, una alla volta.", "ru": "Надеюсь привести свои дела в порядок, одно за другим.", "ar": "أتمنى أن أرتّب أموري العالقة واحدًا تلو الآخر.", "hi": "आशा है कि अपने काम एक-एक करके ठीक से निपटा सकूँ।", "id": "Semoga aku bisa membereskan urusanku satu per satu.", "tr": "Umarım elimdeki işleri tek tek yoluna koyabilirim.", "vi": "Mong những việc đang làm được thu xếp ổn thỏa từng việc một.", "th": "หวังว่าจะจัดการเรื่องที่ค้างอยู่ให้เรียบร้อยทีละเรื่อง"}],
   ["希望有一天还能回故乡看看", {"ja": "いつかまた故郷を見に帰れますように。", "ko": "언젠가 다시 고향을 찾아갈 수 있으면 좋겠다.", "es": "Ojalá pueda volver algún día a mi tierra natal.", "pt": "Espero poder rever minha terra natal um dia.", "fr": "J’espère revoir un jour ma terre natale.", "de": "Ich hoffe, eines Tages meine Heimat noch einmal besuchen zu können.", "it": "Spero di poter tornare un giorno al mio paese natale.", "ru": "Надеюсь когда-нибудь снова побывать на родине.", "ar": "أتمنى أن أعود يومًا لزيارة مسقط رأسي.", "hi": "काश किसी दिन फिर अपने घर-गाँव लौट सकूँ।", "id": "Semoga suatu hari aku bisa mengunjungi kampung halamanku lagi.", "tr": "Umarım bir gün memleketimi yeniden görebilirim.", "vi": "Mong một ngày nào đó lại được về thăm quê nhà.", "th": "หวังว่าสักวันจะได้กลับไปเยี่ยมบ้านเกิดอีกครั้ง"}],
 ]){
-  for(const [lang,translation] of Object.entries(translations))I18N[lang].words[zh]=translation;
+  for(const [lang,translation] of Object.entries(translations))if(I18N[lang])I18N[lang].words[zh]=translation;
 }
 
 // Additional localized historical wishes in language-column order.
@@ -733,7 +734,7 @@ for(const [zh,translations] of [
   ["希望这一段独白，剧院最后一排也能听得清","극장의 마지막 줄에 있는 분들이 이 독백의 모든 단어를 들으실 수 있기를 바랍니다.","Espero que la última fila del teatro pueda escuchar cada palabra de este monólogo.","Espero que a última fila do teatro possa ouvir cada palavra deste monólogo.","J'espère que la dernière rangée du théâtre pourra entendre chaque mot de ce monologue.","Ich hoffe, die letzte Reihe des Theaters kann jedes Wort dieses Monologs hören.","Spero che l'ultima fila del teatro possa sentire ogni parola di questo monologo.","Надеюсь, последний ряд театра сможет услышать каждое слово этого монолога.","آمل أن يستطيع الصف الأخير من المسرح أن يسمع كل كلمة من هذه المونولوج","उम्मीद है कि यह एकालाप थिएटर की आख़िरी कतार में भी साफ़ सुनाई देगा।","Aku harap baris terakhir teater bisa mendengar setiap kata dari monolog ini.","Umarım tiyatronun son sırasındakiler bu monoloğun her bir kelimesini duyarlar.","Tôi hy vọng hàng ghế cuối của nhà hát có thể nghe được từng từ trong câu độc thoại này.","หวังว่าแถวหลังของโรงละคร จะได้ยินทุกคำของโมโนโลก้านี้"],
   ["想写清楚地球也在运动时，看到的天体位置该怎么算","지구가 움직이는 경우 천체 위치를 계산하는 방법을 설명하고 싶습니다.","Quiero explicar cómo calcular las posiciones celestes si la Tierra también se mueve.","Quero explicar como calcular posições celestes se a Terra também se move.","Je veux expliquer comment calculer les positions célestes si la Terre se déplace aussi.","Ich möchte erklären, wie man Himmelspositionen berechnet, wenn sich die Erde auch bewegt.","Voglio spiegare come calcolare le posizioni celesti se anche la Terra si muove.","Я хочу объяснить, как рассчитать небесные позиции, если Земля тоже движется.","أريد أن أشرح كيف يمكن حساب المواقع السماوية إذا كانت الأرض تتحرك أيضاً","जी चाहता है कि साफ़ समझा सकूँ कि पृथ्वी के भी गतिमान होने पर आकाशीय पिंडों की दिखाई देने वाली स्थिति कैसे निकालें।","Aku ingin menjelaskan bagaimana cara menghitung posisi langit jika Bumi bergerak juga.","Dünya da hareket ediyorsa gökyüzündeki konumları nasıl hesaplayacağımızı açıklamak istiyorum.","Tôi muốn giải thích cách tính vị trí của thiên thể nếu Trái Đất cũng đang chuyển động.","อยากจะอธิบายวิธีคำนวณตำแหน่งของท้องฟ้า ถ้าโลกเคลื่อนที่ด้วย"],
   ["希望今天还能平稳地走几步，把想说的话亲口告诉大家","나는 내가 오늘 몇 가지 안정적인 단계를 취할 수 있도록하고 내가 스스로 말하고 싶은 것을 사람들에게 말할 수 있기를 바랍니다.","Espero poder dar algunos pasos firmes hoy y decirle a la gente lo que quiero decir yo misma.","Espero que eu possa dar alguns passos firmes hoje e dizer às pessoas o que eu quero dizer.","J’espère pouvoir faire quelques pas aujourd’hui et dire aux gens ce que je veux dire moi-même.","Ich hoffe, ich kann heute ein paar Schritte machen und den Leuten sagen, was ich selbst sagen möchte.","Spero di poter fare qualche passo costante oggi e dire alla gente quello che voglio dire io stessa.","Надеюсь, что сегодня я могу сделать несколько устойчивых шагов и сказать людям то, что я сам хочу сказать.","وآمل أن أستطيع أن أتخذ بعض الخطوات الثابتة اليوم وأقول للناس ما أريد أن أقوله بنفسي.","उम्मीद है कि आज कुछ कदम स्थिरता से चल सकूँ और जो कहना है वह सबको ख़ुद बता सकूँ।","Aku harap aku bisa mengambil beberapa langkah yang stabil hari ini dan memberitahu orang apa yang ingin ku katakan sendiri.","Umarım bugün birkaç kararlı adım atarım ve insanlara kendim söylemek istediğimi söyleyebilirim.","Tôi hy vọng hôm nay tôi có thể đi một vài bước chắc chắn và nói với mọi người những gì tôi muốn nói.","ฉันหวังว่าฉันจะสามารถก้าวไปข้างหน้าได้ วันนี้ และบอกคนอื่นว่าฉันอยากจะพูดอะไร"],
-  ]) translations.forEach((translation,i)=>{I18N[locales[i]].words[wish]=translation;});
+  ]) translations.forEach((translation,i)=>{if(I18N[locales[i]])I18N[locales[i]].words[wish]=translation;});
 }
 
 // Phrase-level corrections for traditional Chinese wish quotations.
@@ -1145,7 +1146,7 @@ for(const [wish,traditional] of [
   ["想学会舞剑，像侠客一样","想學會舞劍，像俠客一樣"],
   ["希望不再说谎，也不怕黑","希望不再說謊，也不怕黑"],
   ["希望今晚能少收到几封战事失利的电报","希望今晚能少收到幾封戰事失利的電報"],
-]) I18N['zh-Hant'].words[`「${wish}」`]=`「${traditional}」`;
+]) if(I18N['zh-Hant'])I18N['zh-Hant'].words[`「${wish}」`]=`「${traditional}」`;
 
 // small patterns added after the language files
 if(I18N['en'])I18N['en'].pats.goldLv="Free at level $1";
@@ -1182,7 +1183,7 @@ for(const [locale,[city,kingdom]] of Object.entries({
   'vi':['Königsberg','Vương quốc Phổ'],
   'th':['เคอนิชส์แบร์ค','ราชอาณาจักรปรัสเซีย'],
 })){
-  Object.assign(I18N[locale].words,{'哥尼斯堡':city,'普鲁士王国':kingdom});
+  if(I18N[locale])Object.assign(I18N[locale].words,{'哥尼斯堡':city,'普鲁士王国':kingdom});
 }
 
 for(const [locale,[quota,limit]] of Object.entries({
@@ -1202,14 +1203,16 @@ for(const [locale,[quota,limit]] of Object.entries({
   vi:['Quà đã nhận hôm nay: $1 / $2','Đã đạt giới hạn nhận quà hôm nay'],
   th:['ของขวัญที่รับวันนี้: $1 / $2','ถึงขีดจำกัดการรับของขวัญวันนี้แล้ว'],
 })){
+  if(!I18N[locale])continue;
   I18N[locale].pats.giftQuota=quota;
   I18N[locale].words['今日礼物已领完']=limit;
 }
 
-Object.assign(I18N.en.words,{'关于':'About','隐私政策':'Privacy policy','联系':'Contact'});
+if(I18N.en)Object.assign(I18N.en.words,{'关于':'About','隐私政策':'Privacy policy','联系':'Contact'});
 
-for(const [code,label] of Object.entries({en:'Home',ja:'ホーム',ko:'홈',es:'Inicio',pt:'Início',fr:'Accueil',de:'Start',it:'Home',ru:'Главная',ar:'الرئيسية',hi:'होम',id:'Beranda',tr:'Ana sayfa',vi:'Trang chủ',th:'หน้าหลัก'}))I18N[code].words['主页']=label;
+for(const [code,label] of Object.entries({en:'Home',ja:'ホーム',ko:'홈',es:'Inicio',pt:'Início',fr:'Accueil',de:'Start',it:'Home',ru:'Главная',ar:'الرئيسية',hi:'होम',id:'Beranda',tr:'Ana sayfa',vi:'Trang chủ',th:'หน้าหลัก'}))if(I18N[code])I18N[code].words['主页']=label;
 for(const [locale,[title,...wishes]] of Object.entries({"en":["Investor","I want to save a little more and buy a few more shares.","I want to find a company I’d still be happy to own in ten years.","I hope my children use the shares I leave behind to help people who truly need it."],"zh-Hant":["投資家","想再攢一點錢，多買幾股。","想找到一家過十年我還願意持有的公司。","希望孩子們把我留下的股票，用在真正需要的人身上。"],"ja":["投資家","もう少しお金を貯めて、株をあと何株か買いたい。","十年後も持ち続けたいと思える会社を見つけたい。","私が残す株を、子どもたちが本当に必要としている人のために役立ててほしい。"],"ko":["투자자","돈을 조금 더 모아 주식을 몇 주 더 사고 싶다.","10년 뒤에도 계속 보유하고 싶은 회사를 찾고 싶다.","내가 남긴 주식을 아이들이 정말 도움이 필요한 사람들을 위해 써 주면 좋겠다."],"es":["Inversor","Quiero ahorrar un poco más y comprar unas cuantas acciones más.","Quiero encontrar una empresa cuyas acciones aún quiera conservar dentro de diez años.","Espero que mis hijos usen las acciones que les dejo para ayudar a quienes de verdad lo necesitan."],"pt":["Investidor","Quero poupar um pouco mais e comprar mais algumas ações.","Quero encontrar uma empresa cujas ações eu ainda queira manter daqui a dez anos.","Espero que meus filhos usem as ações que deixo para ajudar quem realmente precisa."],"fr":["Investisseur","Je veux économiser un peu plus pour acheter quelques actions de plus.","Je veux trouver une entreprise dont je voudrais encore garder les actions dans dix ans.","J’espère que mes enfants utiliseront les actions que je laisse pour aider ceux qui en ont vraiment besoin."],"de":["Investor","Ich möchte noch etwas sparen und ein paar weitere Aktien kaufen.","Ich möchte ein Unternehmen finden, dessen Aktien ich auch in zehn Jahren noch halten will.","Ich hoffe, meine Kinder nutzen die Aktien, die ich hinterlasse, um Menschen zu helfen, die es wirklich brauchen."],"it":["Investitore","Voglio risparmiare un po’ di più e comprare qualche altra azione.","Voglio trovare un’azienda di cui vorrei ancora possedere le azioni tra dieci anni.","Spero che i miei figli usino le azioni che lascio per aiutare chi ne ha davvero bisogno."],"ru":["Инвестор","Хочу накопить ещё немного и купить ещё несколько акций.","Хочу найти компанию, акциями которой буду рад владеть и через десять лет.","Надеюсь, дети используют оставленные мной акции, чтобы помочь тем, кто действительно в этом нуждается."],"ar":["مستثمر","أريد أن أدّخر المزيد قليلًا وأشتري بضعة أسهم أخرى.","أريد أن أجد شركة يسعدني الاحتفاظ بأسهمها بعد عشر سنوات.","آمل أن يستخدم أبنائي الأسهم التي أتركها لمساعدة من يحتاجون إليها حقًا."],"hi":["निवेशक","मैं थोड़ा और पैसा बचाकर कुछ और शेयर खरीदना चाहता हूँ।","मैं ऐसी कंपनी ढूँढना चाहता हूँ जिसके शेयर दस साल बाद भी रखना चाहूँ।","उम्मीद है कि मेरे बच्चे मेरे छोड़े शेयरों से उन लोगों की मदद करेंगे जिन्हें सचमुच ज़रूरत है।"],"id":["Investor","Aku ingin menabung sedikit lagi dan membeli beberapa lembar saham lagi.","Aku ingin menemukan perusahaan yang sahamnya masih ingin kumiliki sepuluh tahun lagi.","Semoga anak-anakku memakai saham yang kutinggalkan untuk membantu orang yang benar-benar membutuhkan."],"tr":["Yatırımcı","Biraz daha para biriktirip birkaç hisse daha almak istiyorum.","On yıl sonra da hisselerini elimde tutmak isteyeceğim bir şirket bulmak istiyorum.","Umarım çocuklarım bıraktığım hisseleri gerçekten ihtiyacı olan insanlara yardım etmek için kullanır."],"vi":["Nhà đầu tư","Tôi muốn dành dụm thêm một chút để mua thêm vài cổ phiếu.","Tôi muốn tìm một công ty mà mười năm nữa tôi vẫn muốn nắm giữ cổ phiếu.","Tôi mong các con dùng số cổ phiếu tôi để lại để giúp những người thực sự cần."],"th":["นักลงทุน","อยากเก็บเงินเพิ่มอีกหน่อยแล้วซื้อหุ้นอีกสักสองสามหุ้น","อยากเจอบริษัทที่อีกสิบปีฉันก็ยังอยากถือหุ้นอยู่","หวังว่าลูก ๆ จะใช้หุ้นที่ฉันทิ้งไว้ช่วยคนที่ต้องการความช่วยเหลือจริง ๆ"]})){
+  if(!I18N[locale])continue;
   const words=I18N[locale].words,source=HISTORICAL_PROFILES[BUFFETT_ID][3];
   words['投资家']=title;
   source.forEach(([,wish],i)=>{
@@ -1234,8 +1237,8 @@ for(const [locale,label] of Object.entries({
   "tr":"Tüm temel paketleri aç",
   "vi":"Mở tất cả gói cơ bản",
   "th":"เปิดแพ็กพื้นฐานทั้งหมด",
-}))I18N[locale].words['基础包连抽']=label;
-Object.assign(I18N.en.words,{
+}))if(I18N[locale])I18N[locale].words['基础包连抽']=label;
+if(I18N.en)Object.assign(I18N.en.words,{
   '存档管理':'Save Data',
   '当前存档':'Current save',
   '导出存档':'Export save',

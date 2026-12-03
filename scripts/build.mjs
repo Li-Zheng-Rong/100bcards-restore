@@ -109,7 +109,19 @@ function buildStandaloneHtml() {
   const template = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const css = buildInlineCss();
   const jsParts = BUNDLE_ORDER.map((rel) => stripEsmSyntax(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8')));
-  const bundledJs = `(() => {\n'use strict';\n${jsParts.join('\n\n')}\n})();`;
+  const localeBridge = `
+globalThis.__STANDALONE_LOCALES__ = {
+  en: registerEn, 'zh-Hant': registerZhHant,
+  ja: registerJa, ko: registerKo, es: registerEs, pt: registerPt,
+  fr: registerFr, de: registerDe, it: registerIt, ru: registerRu,
+  ar: registerAr, hi: registerHi, id: registerId, tr: registerTr,
+  vi: registerVi, th: registerTh,
+};
+globalThis.__STANDALONE_PATCHES__ = applyLocalePatches;`;
+  // Insert bridge right after patches.js and before src/i18n/index.js
+  const i18nIdx = BUNDLE_ORDER.indexOf('src/i18n/index.js');
+  jsParts.splice(i18nIdx, 0, localeBridge);
+  const bundledJs = `(async () => {\n'use strict';\n${jsParts.join('\n\n')}\n})();`;
 
   return template
     .replace(

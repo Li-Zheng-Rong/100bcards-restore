@@ -5,7 +5,7 @@ import { packCards, packKind, packTiers } from '../core/packs.js';
 import { randomFor } from '../core/population.js';
 import { family } from '../core/wishes.js';
 import { EARTH_LAND, ERA_ART, FAMOUS_REGION_EMBLEMS, FOILS, JEWEL_PACKS, MOUTH_COLORS, NATION_ICONS, PACK_ART, PACK_CHIPS, PACK_FS, PACK_SKIES, PACK_VS, SWAP_SHADOW_BIG, SWAP_SHADOW_TRAY, SYMBOL_PACKS } from '../data/pack-art.js';
-import { tr } from '../i18n/index.js';
+import { LANG, tr } from '../i18n/index.js';
 import { frame, rays, ring } from './fx.js';
 import { TAU, hexRgb, rgba, spacedText } from './portraits.js';
 import { dialog, pouch, screen, stage } from '../ui/interface.js';
@@ -31,13 +31,14 @@ function paintEarth(){
   for(let i=0;i<2600;i++){ctx.fillStyle=rng()<.5?'rgba(20,60,25,.16)':'rgba(240,230,170,.12)';ctx.beginPath();ctx.ellipse(rng()*1024,rng()*512,1+rng()*5,1+rng()*3,rng()*3,0,TAU);ctx.fill();}
   ctx.restore();
   ctx.fillStyle='#f6fafc';ctx.fillRect(0,0,1024,Y(82));
-  ctx.save();ctx.filter='blur(3px)';
+  const clouds=document.createElement('canvas');clouds.width=1024;clouds.height=512;
+  const cctx=clouds.getContext('2d');
   for(let i=0;i<150;i++){
     const lat=(rng()*2-1)*72,x=rng()*1024,w=14+rng()*46,h=2+rng()*7;
-    ctx.fillStyle=`rgba(255,255,255,${.16+rng()*.42})`;
-    for(const dx of [-1024,0,1024]){ctx.beginPath();ctx.ellipse(x+dx,Y(lat),w,h,(rng()-.5)*.5,0,TAU);ctx.fill();}
+    cctx.fillStyle=`rgba(255,255,255,${.16+rng()*.42})`;
+    for(const dx of [-1024,0,1024]){cctx.beginPath();cctx.ellipse(x+dx,Y(lat),w,h,(rng()-.5)*.5,0,TAU);cctx.fill();}
   }
-  ctx.restore();
+  ctx.save();ctx.filter='blur(3px)';ctx.drawImage(clouds,0,0);ctx.restore();
   return earthCanvas=c;
 }
 export function drawGlobe2D(ctx,cx,cy,R,spin=1.9){
@@ -343,17 +344,29 @@ export const mobileRender=matchMedia('(pointer:coarse)').matches||/iPhone|iPad|i
 export const renderDpr=()=>Math.min(devicePixelRatio||1,mobileRender?1.25:2,Math.sqrt((mobileRender?1100000:3500000)/Math.max(1,innerWidth*innerHeight)));
 export function cachePut(map,key,value,limit,dispose){if(map.has(key))map.delete(key);map.set(key,value);while(map.size>limit){const k=map.keys().next().value;const old=map.get(k);map.delete(k);if(dispose)dispose(old);}return value;}
 function cacheGet(map,key){if(!map.has(key))return undefined;const v=map.get(key);map.delete(key);map.set(key,v);return v;}
-export const pack3d={packKey:'base:1',ok:false,gl:null,face:0,spin:1,fly:0,flyStart:0,glow:[.5,.55,.8],last:0,raf:0,count:0};
+export const pack3d={packKey:'base:1',ok:false,gl:null,sw:false,paintedSig:'',face:0,spin:1,fly:0,flyStart:0,glow:[.5,.55,.8],last:0,raf:0,count:0};
+function isSoftwareGl(gl){
+  try{
+    const ext=gl.getExtension('WEBGL_debug_renderer_info');
+    const r=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+    return /swiftshader|llvmpipe|software|mesa offscreen|basic render/i.test(String(r||''));
+  }catch{return false;}
+}
 export function initPack3d(){
   const canvas=byId('pack3d');
   try{
     const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
     if(!gl)return false;
-    const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh;};
+    pack3d.sw=isSoftwareGl(gl);
+    pack3d.paintedSig='';
+    const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);return sh;};
+    const vs=compile(gl.VERTEX_SHADER,PACK_VS),fs=compile(gl.FRAGMENT_SHADER,PACK_FS);
     const prog=gl.createProgram();
-    gl.attachShader(prog,compile(gl.VERTEX_SHADER,PACK_VS));gl.attachShader(prog,compile(gl.FRAGMENT_SHADER,PACK_FS));
+    gl.attachShader(prog,vs);gl.attachShader(prog,fs);
     gl.bindAttribLocation(prog,0,'aP');gl.linkProgram(prog);
-    if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog));
+    if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){
+      throw new Error(gl.getProgramInfoLog(prog)||gl.getShaderInfoLog(vs)||gl.getShaderInfoLog(fs));
+    }
     gl.useProgram(prog);
     const NU=44,NV=72,verts=[];
     for(const side of [1,-1])for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){
@@ -380,7 +393,8 @@ export function initPack3d(){
 export const packLabels=new Map();
 export function packLabelPair(key){
   let pair=cacheGet(packLabels,key);
-  if(!pair){pair=[false,true].map(back=>{const c=document.createElement('canvas');c.width=c.height=1024;paintLabelSquare(c,back,key);return c;});cachePut(packLabels,key,pair,mobileRender?4:6);}
+  const sz=pack3d.sw?512:1024;
+  if(!pair){pair=[false,true].map(back=>{const c=document.createElement('canvas');c.width=c.height=sz;paintLabelSquare(c,back,key);return c;});cachePut(packLabels,key,pair,mobileRender?4:6);}
   return pair;
 }
 export let labelWarmTimer=0;
@@ -398,19 +412,23 @@ export function warmPackLabels(keys){
 }
 export function uploadPackTexture(gl,tex,source){
   gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  const sw=pack3d.sw;
+  if(!sw)gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,sw?gl.LINEAR:gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 }
-export function paintPackTextures(){
+export function paintPackTextures(force=false){
   if(!pack3d.ok){if(pack3d.fallback)showPackFallback();return;}
-  const gl=pack3d.gl,pair=packLabelPair(pack3d.packKey);
+  const sig=`${pack3d.packKey}|${LANG}`;
+  if(!force&&pack3d.paintedSig===sig)return;
+  pack3d.paintedSig=sig;
+  const gl=pack3d.gl,pair=packLabelPair(pack3d.packKey),sw=pack3d.sw;
   [false,true].forEach((back,i)=>{
     const c=pair[i];
     gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,pack3d.tex[i]);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    if(!sw)gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,sw?gl.LINEAR:gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   });
 }
@@ -420,7 +438,7 @@ function paintLabelSquare(square,back,key=pack3d.packKey){
   square.getContext('2d').drawImage(label,0,0,square.width,square.height);
 }
 export function showPackFallback(){const c=byId('pack3d');if(!pack3d.fallback){const img=document.createElement('img');img.className='pack-fallback';img.alt='';c.insertAdjacentElement('afterend',img);pack3d.fallback=img;}pack3d.canvas=c;pack3d.fallback.src=packThumb(pack3d.packKey);pack3d.fallback.hidden=false;c.style.visibility='hidden';}
-function hidePackFallback(){if(pack3d.fallback){pack3d.fallback.remove();pack3d.fallback=null;}byId('pack3d').style.visibility='';}
+export function hidePackFallback(){if(pack3d.fallback){pack3d.fallback.remove();pack3d.fallback=null;}byId('pack3d').style.visibility='';}
 function sizePack3d(){
   if(!pack3d.ok)return;
   const c=pack3d.canvas,dpr=Math.min(window.devicePixelRatio||1,2);
@@ -534,9 +552,11 @@ export function initMiniPack(){
     const canvas=miniPack.canvas||document.createElement('canvas');canvas.width=miniPack.W;canvas.height=miniPack.H;
     const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
     if(!gl)return false;
-    const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh;};
-    const prog=gl.createProgram();gl.attachShader(prog,compile(gl.VERTEX_SHADER,PACK_VS));gl.attachShader(prog,compile(gl.FRAGMENT_SHADER,PACK_FS));
-    gl.bindAttribLocation(prog,0,'aP');gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog));
+    const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);return sh;};
+    const vs=compile(gl.VERTEX_SHADER,PACK_VS),fs=compile(gl.FRAGMENT_SHADER,PACK_FS);
+    const prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);
+    gl.bindAttribLocation(prog,0,'aP');gl.linkProgram(prog);
+    if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog)||gl.getShaderInfoLog(vs)||gl.getShaderInfoLog(fs));
     gl.useProgram(prog);
     const NU=30,NV=48,verts=[];
     for(const side of [1,-1])for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){const u0=i/NU,u1=(i+1)/NU,v0=j/NV,v1=(j+1)/NV;verts.push(u0,v0,side,u1,v0,side,u1,v1,side,u0,v0,side,u1,v1,side,u0,v1,side);}
@@ -556,10 +576,10 @@ export function initMiniPack(){
 }
 function miniTextures(key){
   if(miniPack.tex.has(key))return cacheGet(miniPack.tex,key);
-  const gl=miniPack.gl,pair=[false,true].map(back=>{
-    const c=document.createElement('canvas');c.width=c.height=512;paintLabelSquare(c,back,key);
-    const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const gl=miniPack.gl,sw=pack3d.sw,sz=sw?256:512,pair=[false,true].map(back=>{
+    const c=document.createElement('canvas');c.width=c.height=sz;paintLabelSquare(c,back,key);
+    const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);if(!sw)gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,sw?gl.LINEAR:gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     return t;});
   cachePut(miniPack.tex,key,pair,mobileRender?8:16,old=>old.forEach(t=>gl.deleteTexture(t)));return pair;
 }

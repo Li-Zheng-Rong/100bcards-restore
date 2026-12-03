@@ -31,7 +31,7 @@ const { PACK_KINDS } = await import(pathToFileURL(path.join(ROOT, 'src/core/pack
 const { exportSaveJson, parseSaveJson } = await import(pathToFileURL(path.join(ROOT, 'src/core/storage.js')).href);
 const { registerAllLocales, I18N, trIn } = await import(pathToFileURL(path.join(ROOT, 'src/i18n/index.js')).href);
 
-registerAllLocales();
+await registerAllLocales();
 const newton = loadPerson('80110003081:360');
 if (newton.name !== '艾萨克·牛顿' || newton.tier !== 4) {
   throw new Error(`Unexpected person output: ${JSON.stringify(newton)}`);

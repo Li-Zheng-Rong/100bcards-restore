@@ -7,7 +7,7 @@ import { BASIC_PACK, isNamesakeCard, loadCollectedPerson, save, storageIssue, st
 import { family } from '../core/wishes.js';
 import { LANG, toHant, trNode } from '../i18n/index.js';
 import { DOT_COLORS, cardCenter, ceremony, clearMouthFx, clearTransientFx, ctaRow, emit, endCeremony, fx, ring, setupTwinkles, sizeFx } from '../render/fx.js';
-import { initPack3d, kickMini, labelWarmTimer, mobileRender, pack3d, paintPackTextures, showPackFallback, swap3d, wakePack } from '../render/pack3d.js';
+import { hidePackFallback, initPack3d, kickMini, labelWarmTimer, mobileRender, pack3d, packLabels, paintPackTextures, showPackFallback, swap3d, wakePack } from '../render/pack3d.js';
 import { TAU, drawCardBack, paperTexture, portrait } from '../render/portraits.js';
 import { cancelChestFlights, chestBusy, clearTrophyText } from './level-chest.js';
 import { batchOpening, batchVisualFinished, opening, prepareNext, progress, revealQueue, revealTotal, setTear, waitForBatchCue } from './pack-opener.js';
@@ -68,7 +68,7 @@ const binderSortLabels={
   "vi":["Sắp xếp bộ sưu tập", "Sắp xếp từ cao xuống thấp", "Mới nhận nhất", "Thể chất", "Trí tuệ", "Hạnh phúc", "Danh tiếng", "Ngoại hình", "May mắn", "Tuổi thọ"],
   "th":["จัดเรียงคอลเลกชัน", "เรียงจากมากไปน้อย", "ได้รับล่าสุด", "สภาพร่างกาย", "สติปัญญา", "ความสุข", "ชื่อเสียง", "รูปลักษณ์", "โชค", "อายุขัย"],
 };
-function paintBinderSort(){
+export function paintBinderSort(){
   const selection=binderSortSelect.value||'0';
   const [label,hint,...options]=binderSortLabels[LANG];
   binderSortSelect.setAttribute('aria-label',label);
@@ -631,8 +631,14 @@ const ENTRY_ICONS={
 };
 
 export function initInterface() {
-if(!initPack3d())showPackFallback();
-document.fonts?.load('750 16px Archive','1000亿分之一').then(()=>{paintPackTextures();wakePack();}).catch(()=>{});
+pack3d.packKey=save.currentPack;
+showPackFallback();
+const bootPack3d=()=>{
+  const fontReady=document.fonts?.check?.('750 16px Archive','1000亿分之一');
+  if(initPack3d()){hidePackFallback();wakePack();}
+  if(!fontReady)document.fonts?.load('750 16px Archive','1000亿分之一').then(()=>{packLabels.clear();paintPackTextures(true);wakePack();}).catch(()=>{});
+};
+requestAnimationFrame(()=>setTimeout(bootPack3d,0));
 document.documentElement.style.setProperty('--paper-tex',`url(${paperTexture(1)})`);
 document.documentElement.style.setProperty('--desk-tex',`url(${paperTexture(.55)})`);
 sizeFx();fx.hidden=true;

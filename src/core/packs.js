@@ -133,15 +133,29 @@ const RANK_SOURCES=ABILITIES.concat(ATTRIBUTES).map(entry=>({
 }));
 const INNATE_RANK_SOURCES=RANK_SOURCES.slice(0,TRAITS.length);
 const HISTORICAL_TIERS=Array.from({length:RARITIES.length},()=>[]);
-for(const [id] of HISTORICAL_ROWS){
-  const identity=identityOf(id),ages=historicalAgeBoundaries(identity);
-  for(let i=1;i<ages.length;i++){
-    const start=ages[i-1],span=ages[i]-start;
-    const {tier,score}=snapshot(identity,start);
-    HISTORICAL_TIERS[tier].push([span/(identity.maxAge+1),{identity,start,span,score}]);
+let HISTORICAL_TIER_MASS=null,FAMOUS_UR_SHARE=0,historicalPoolsReady=false;
+const HISTORICAL_SCORE_HISTOGRAM=[];
+export function ensureHistoricalPools(){
+  if(historicalPoolsReady)return;
+  historicalPoolsReady=true;
+  for(const [id] of HISTORICAL_ROWS){
+    const identity=identityOf(id),ages=historicalAgeBoundaries(identity);
+    for(let i=1;i<ages.length;i++){
+      const start=ages[i-1],span=ages[i]-start;
+      const {tier,score}=snapshot(identity,start);
+      HISTORICAL_TIERS[tier].push([span/(identity.maxAge+1),{identity,start,span,score}]);
+    }
+  }
+  HISTORICAL_TIER_MASS=HISTORICAL_TIERS.map(pool=>pool.reduce((sum,[weight])=>sum+weight,0));
+  const famous=new Set(HISTORICAL_TIERS[4].map(([,e])=>e.identity.id)).size;
+  const ordinary=GIFT_BLOCKS.filter(([t])=>t===4).reduce((s,b)=>s+b[2],0);
+  FAMOUS_UR_SHARE=famous/(famous+ordinary);
+  for(const [weight,{score}] of HISTORICAL_TIERS.flat()){
+    HISTORICAL_SCORE_HISTOGRAM[score]=(HISTORICAL_SCORE_HISTOGRAM[score]??0)+weight;
   }
 }
 function famousPackPool(tiers,groups){
+  ensureHistoricalPools();
   const people=new Map();
   for(const tier of tiers)for(const [,{identity,start,span}] of HISTORICAL_TIERS[tier]){
     if(retiredHistoricalIds.has(identity.id)||groups&&!groups.includes(birthGroup(identity)))continue;
@@ -170,7 +184,6 @@ export function drawFamousPack(kind,rng=Math.random){
   });
   return snapshot(identity,stage.start+offset);
 }
-const HISTORICAL_TIER_MASS=HISTORICAL_TIERS.map(pool=>pool.reduce((sum,[weight])=>sum+weight,0));
 function historicalStage(identity,age){
   let start=0;
   for(const boundary of historicalAgeBoundaries(identity))if(boundary<=age)start=boundary;
@@ -181,8 +194,8 @@ function historicalStage(identity,age){
 export function ownedHistoricalStages(keys){
   return new Set(Array.isArray(keys)?keys.filter(validKey):[]);
 }
-const FAMOUS_UR_SHARE=(()=>{const famous=new Set(HISTORICAL_TIERS[4].map(([,e])=>e.identity.id)).size,ordinary=GIFT_BLOCKS.filter(([t])=>t===4).reduce((s,b)=>s+b[2],0);return famous/(famous+ordinary);})();
 function drawNamedCandidate(tier,weights,owned=new Set(),groups=null){
+  ensureHistoricalPools();
   if(!weights[tier]||!HISTORICAL_TIER_MASS[tier])return null;
   const totalWeight=weights.reduce((sum,weight)=>sum+weight,0);
   // Adjust the conditional chance so each historical ID keeps its absolute ticket weight.
@@ -241,12 +254,9 @@ function drawTierCandidate(tier,group,owned){
 
 const ORDINARY_POPULATION=TOTAL-HISTORICAL_FAME_ORDER.length;
 const HISTORICAL_LIFETIMES=HISTORICAL_ROWS.flatMap(row=>row[7]===null?[]:[Math.max(1,row[7]-row[4])]);
-const HISTORICAL_SCORE_HISTOGRAM=[];
-for(const [weight,{score}] of HISTORICAL_TIERS.flat()){
-  HISTORICAL_SCORE_HISTOGRAM[score]=(HISTORICAL_SCORE_HISTOGRAM[score]??0)+weight;
-}
 
 export function scorePlacement(score){
+  ensureHistoricalPools();
   let above=0,below=0,tied=0;
   const length=Math.max(SCORE_HISTOGRAM.length,HISTORICAL_SCORE_HISTOGRAM.length);
   for(let i=0;i<length;i++){
@@ -427,6 +437,7 @@ export function drawDramaticPack(state,seenWishes,weights=BASE_CARD_WEIGHTS,rece
   if(!reserve.length)reserve=REGIONAL_RESERVES[tier][group].map(fresh).find(list=>list.length)??[];
   // Thin pools: any allowed birthplace, then any famous person of the tier, then the tier below.
   if(!reserve.length)reserve=fresh(REGIONAL_RESERVES[tier].flatMap((lists,g)=>!groups||groups.includes(g)?lists.flat():[]));
+  if(!reserve.length){ensureHistoricalPools();}
   if(!reserve.length&&HISTORICAL_TIERS[tier].length){
     const pool=HISTORICAL_TIERS[tier].filter(([,e])=>!groups||groups.includes(birthGroup(e.identity)));
     if(pool.length){
@@ -472,6 +483,7 @@ export function advanceDrama(state,person,queue){
 
 // Keep a rolled UR when the pack's usual candidate search would downgrade it.
 export function drawPityUR(owned,groups=null,accepts=()=>true){
+  ensureHistoricalPools();
   const pool=HISTORICAL_TIERS[4],offset=Math.floor(Math.random()*pool.length);
   let fallback=null;
   for(let n=0;n<pool.length;n++){

@@ -1,28 +1,56 @@
 // Internationalization engine, Traditional Chinese converter, and DOM translation observer.
 
-import { registerEn } from './locales/en.js';
-import { registerZhHant } from './locales/zh-Hant.js';
-import { registerLocale as registerJa } from './locales/ja.js';
-import { registerLocale as registerKo } from './locales/ko.js';
-import { registerLocale as registerEs } from './locales/es.js';
-import { registerLocale as registerPt } from './locales/pt.js';
-import { registerLocale as registerFr } from './locales/fr.js';
-import { registerLocale as registerDe } from './locales/de.js';
-import { registerLocale as registerIt } from './locales/it.js';
-import { registerLocale as registerRu } from './locales/ru.js';
-import { registerLocale as registerAr } from './locales/ar.js';
-import { registerLocale as registerHi } from './locales/hi.js';
-import { registerLocale as registerId } from './locales/id.js';
-import { registerLocale as registerTr } from './locales/tr.js';
-import { registerLocale as registerVi } from './locales/vi.js';
-import { registerLocale as registerTh } from './locales/th.js';
-import { applyLocalePatches } from './locales/patches.js';
 import { NAME_LATIN, localName } from '../core/names.js';
 import { HISTORICAL_ROWS, WU_ZETIAN_ROLES, historicalProfileWishes } from '../core/population.js';
 import { WISH_CALLS, WU_ZETIAN_EMPRESS_WISH } from '../core/wishes.js';
 import { BUFFETT_ID, HISTORICAL_PROFILES } from '../data/historical-profiles.js';
 import { S2T, S2T_NAME, S2T_PHRASES } from './s2t.js';
 import { byId } from '../utils/dom.js';
+
+const LOCALE_LOADERS = {
+  en: () => import('./locales/en.js').then(m => m.registerEn),
+  'zh-Hant': () => import('./locales/zh-Hant.js').then(m => m.registerZhHant),
+  ja: () => import('./locales/ja.js').then(m => m.registerLocale),
+  ko: () => import('./locales/ko.js').then(m => m.registerLocale),
+  es: () => import('./locales/es.js').then(m => m.registerLocale),
+  pt: () => import('./locales/pt.js').then(m => m.registerLocale),
+  fr: () => import('./locales/fr.js').then(m => m.registerLocale),
+  de: () => import('./locales/de.js').then(m => m.registerLocale),
+  it: () => import('./locales/it.js').then(m => m.registerLocale),
+  ru: () => import('./locales/ru.js').then(m => m.registerLocale),
+  ar: () => import('./locales/ar.js').then(m => m.registerLocale),
+  hi: () => import('./locales/hi.js').then(m => m.registerLocale),
+  id: () => import('./locales/id.js').then(m => m.registerLocale),
+  tr: () => import('./locales/tr.js').then(m => m.registerLocale),
+  vi: () => import('./locales/vi.js').then(m => m.registerLocale),
+  th: () => import('./locales/th.js').then(m => m.registerLocale),
+};
+let patchesLoader = null;
+async function getPatchesFn() {
+  if (globalThis.__STANDALONE_PATCHES__) return globalThis.__STANDALONE_PATCHES__;
+  patchesLoader ??= import('./locales/patches.js').then(m => m.applyLocalePatches);
+  return patchesLoader;
+}
+const localeInFlight = new Map();
+async function loadSingleLocale(code) {
+  if (code === 'zh' || I18N[code]?.ready) return;
+  if (localeInFlight.has(code)) return localeInFlight.get(code);
+  const task = (async () => {
+    const standalone = globalThis.__STANDALONE_LOCALES__?.[code];
+    const register = standalone || (LOCALE_LOADERS[code] ? await LOCALE_LOADERS[code]() : null);
+    if (!register) return;
+    register(I18N, i18nWishes);
+    const applyPatches = await getPatchesFn();
+    applyPatches({ [code]: I18N[code] }, { BUFFETT_ID, HISTORICAL_PROFILES, WU_ZETIAN_EMPRESS_WISH, WU_ZETIAN_ROLES });
+  })();
+  localeInFlight.set(code, task);
+  try { await task; } finally { localeInFlight.delete(code); }
+}
+export async function ensureLocale(code) {
+  if (code === 'zh') return;
+  if (code !== 'en' && code !== 'zh-Hant') await loadSingleLocale('en');
+  await loadSingleLocale(code);
+}
 
 /* ---------- languages: the game is written in Chinese and translated where it is shown ----------
    Every text node and label is passed through tr() as it appears: exact phrases first, then patterns
@@ -70,7 +98,7 @@ const I18N_PATS=[
 ];
 export let LANG='zh';
 const LANG_KEY='archive-lang';
-function langReady(code){return code==='zh'||!!I18N[code]?.ready;}
+function langReady(code){return code==='zh'||Object.hasOwn(LOCALE_LOADERS,code);}
 export function detectLang(){
   const supported=code=>LANGS.some(([available])=>available===code)&&langReady(code);
   try{
@@ -176,7 +204,7 @@ function i18nRestore(){
     n=w.nextNode();
   }
 }
-export function setLang(code,save=true){
+function applyLang(code,save=true,emit=true){
   i18nObserver?.disconnect();i18nRestore();
   LANG=code;document.documentElement.lang=code;
   const heading=byId('gameTitle');
@@ -186,7 +214,14 @@ export function setLang(code,save=true){
   document.title=tr('1000亿分之一');
   if(save)try{localStorage.setItem(LANG_KEY,code);}catch{}
   i18nWatch();
-  document.dispatchEvent(new Event('langchange'));
+  if(emit)document.dispatchEvent(new Event('langchange'));
+}
+export function setLang(code,save=true,emit=true){
+  if(code==='zh'||I18N[code]?.ready&&(code==='zh-Hant'||code==='en'||I18N.en?.ready)){
+    applyLang(code,save,emit);
+    return;
+  }
+  ensureLocale(code).then(()=>applyLang(code,save,emit));
 }
 export const LANG_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.6 12.6 8.5 6.3l2.9 6.3M6.6 10.5h3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="9.5" y="8.5" width="12" height="12" rx="3" fill="#fffdf8" stroke="currentColor" stroke-width="1.5"/><text x="15.5" y="18.3" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" font-family="system-ui,sans-serif">文</text></svg>';
 
@@ -207,22 +242,8 @@ export function toHant(s){
   S2T_CACHE.set(s,out);return out;
 }
 
-export function registerAllLocales() {
-  registerEn(I18N, i18nWishes);
-  registerZhHant(I18N);
-  registerJa(I18N, i18nWishes);
-  registerKo(I18N, i18nWishes);
-  registerEs(I18N, i18nWishes);
-  registerPt(I18N, i18nWishes);
-  registerFr(I18N, i18nWishes);
-  registerDe(I18N, i18nWishes);
-  registerIt(I18N, i18nWishes);
-  registerRu(I18N, i18nWishes);
-  registerAr(I18N, i18nWishes);
-  registerHi(I18N, i18nWishes);
-  registerId(I18N, i18nWishes);
-  registerTr(I18N, i18nWishes);
-  registerVi(I18N, i18nWishes);
-  registerTh(I18N, i18nWishes);
-  applyLocalePatches(I18N, { BUFFETT_ID, HISTORICAL_PROFILES, WU_ZETIAN_EMPRESS_WISH, WU_ZETIAN_ROLES });
+export async function registerAllLocales() {
+  for (const code of Object.keys(LOCALE_LOADERS)) {
+    await loadSingleLocale(code);
+  }
 }

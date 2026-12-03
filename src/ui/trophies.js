@@ -172,8 +172,10 @@ export function initTrophies() {
 byId('trophyButton').addEventListener('click',showTrophies);
 document.body.dataset.screen??=screen;
 trophyReady=true;
-checkTrophies(trophyFirstRun);
-if(!save.draws&&!save.keys.length&&pending&&pending.tier>0&&!packKind(save.currentPack).famous){setPending(null);save.setPending(null);createPending();}
+const runInitialCheck=()=>checkTrophies(trophyFirstRun);
+if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(runInitialCheck,{timeout:800});
+else setTimeout(runInitialCheck,120);
+if(!save.draws&&!save.keys.length&&pending&&pending.tier>0&&!packKind(save.currentPack).famous){setPending(null);save.pending=null;createPending();}
 if(!save.sound){save.sound=true;storeSave();}
 document.addEventListener('keydown',event=>{if(event.key==='Tab')document.body.classList.add('kbd');});document.addEventListener('pointerdown',()=>document.body.classList.remove('kbd'));
 }
