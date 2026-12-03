@@ -3,9 +3,9 @@
 import { icon, motion, sfx } from '../audio/synth.js';
 import { hadArchiveSave } from '../core/storage.js';
 import { LANG, LANGS, LANG_ICON, detectLang, setLang, tr } from '../i18n/index.js';
-import { kickMini, miniCache, miniPack, packLabels, packThumbs, paintPackTextures, swap3d, wakePack } from '../render/pack3d.js';
+import { invalidateOverlayTextures, kickMini, paintPackTextures, wakePack } from '../render/pack3d.js';
 import { dialog, openDialog, paintBinderSort, prepareCardBackArt, renderBinder, renderPerson, resultSource, screen, sharedDock, tabIds, updateSharedDock, viewed } from './interface.js';
-import { chestBusy, chestResetTex, levelDialog, renderLevel } from './level-chest.js';
+import { chestBusy, levelDialog, renderLevel } from './level-chest.js';
 import { renderMarket } from './market.js';
 import { batchOpening, presentBatchCard } from './pack-opener.js';
 import { renderTray } from './tray.js';
@@ -164,12 +164,9 @@ byId('dialogBody').addEventListener('click',event=>{
   sfx('tick');dialog.close();setLang(b.dataset.lang);
 });
 document.addEventListener('langchange',()=>{ // pictures with words in them are painted again
-  packThumbs.clear();miniCache.clear();packLabels.clear();
-  if(miniPack.gl)for(const pair of miniPack.tex.values())for(const t of pair)miniPack.gl.deleteTexture(t);
-  miniPack.tex.clear();if(typeof chestResetTex==='function')chestResetTex();
-  if(swap3d.layers)for(const layer of swap3d.layers)layer.key=null;
+  invalidateOverlayTextures();
   try{paintPackTextures(true);wakePack();}catch{}
-  for(const item of miniPack.items)item.drawnAt=0;kickMini();
+  kickMini();
   renderTray();renderLevel();
   if(screen==='market')renderMarket();
   if(screen==='trophy')renderTrophies();

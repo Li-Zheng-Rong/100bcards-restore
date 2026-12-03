@@ -4,7 +4,7 @@ import { motion, sfx } from '../audio/synth.js';
 import { RARITIES } from '../core/population.js';
 import { LEVEL_CELLS, LEVEL_CHARGE, applyLevel, levelWeights, save, storeSave } from '../core/storage.js';
 import { DOT_COLORS, TIER_COLORS, bubble, clearMouthFx, clearOwnedFx, clearTransientFx, easeInOut, emit, flash, fxHooks, fxRaf, fxRunning, mote, ring, ripples, sizeFx, startFx, withChestEffectOwner } from '../render/fx.js';
-import { bigPose, kickMini, labelWarmTimer, miniPack, miniPose, mobileRender, pack3d, packLabelPair, packSpin, packThumb, swap3d, swapLayer, swapShadow, uploadPackTexture, wakePack } from '../render/pack3d.js';
+import { acquireOverlayLayer, bigPose, clearOverlayLayer, drawOverlayPack, hideOverlayLayer, kickMini, labelWarmTimer, miniPack, miniPose, mobileRender, pack3d, packThumb, swap3d, swapShadow, wakePack } from '../render/pack3d.js';
 import { TAU, mixHex } from '../render/portraits.js';
 import { fitDock } from './bootstrap.js';
 import { dialog, openDialog, resultSource, screen, updateBaseBatchButton } from './interface.js';
@@ -325,30 +325,11 @@ export const chestFx={layer:null,flights:[],raf:0,queue:[],timer:0,nextAt:0};
 const CHEST_T=1700,CHEST_GAP=500;
 const chestTier=key=>key==='base:1'?0:SHELF_TIER[shelfOf(key)]??0;
 function chestLayer(){
-  if(chestFx.layer===null){try{chestFx.layer=swapLayer(true)||false;}catch(e){chestFx.layer=false;}}
-  return chestFx.layer||null;
+  return chestFx.layer=acquireOverlayLayer(swapShadow(1));
 }
-// Each flight owns exactly two textures, released as soon as that flight lands.
-function chestTex(L,f){
-  if(!f.tex){const gl=L.gl;f.tex=[];try{packLabelPair(f.key).forEach((c,i)=>{const t=gl.createTexture();if(!t)throw new Error('Chest texture unavailable');f.tex.push(t);gl.activeTexture(gl.TEXTURE0+i);uploadPackTexture(gl,t,c);});}catch(e){chestReleaseTex(f);throw e;}}
-  return f.tex;
-}
-function chestReleaseTex(f){const L=chestFx.layer;if(f.tex&&L){const gl=L.gl;for(let i=0;i<f.tex.length;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,null);gl.deleteTexture(f.tex[i]);}}f.tex=null;}
-export function chestResetTex(){for(const f of chestFx.flights)chestReleaseTex(f);}
 function chestWithFx(f,fn){return withChestEffectOwner(f,fn);}
-function chestReleaseFlight(f){chestReleaseTex(f);f.halo?.remove();f.img?.remove();f.halo=f.img=null;clearOwnedFx(f);}
-function chestHideLayer(){const L=chestFx.layer;if(L){L.canvas.hidden=true;L.canvas.width=L.canvas.height=1;}}
-function chestDraw(L,rect,aspect,pose,f){
-  const {gl,u,canvas}=L,dpr=canvas.width/innerWidth,pair=chestTex(L,f),key=f.key;
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,pair[0]);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,pair[1]);
-  const {yaw,pitch,roll}=pose,cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
-  gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.viewport(Math.round(rect.x*dpr),Math.round(canvas.height-(rect.y+rect.h)*dpr),Math.max(1,Math.round(rect.w*dpr)),Math.max(1,Math.round(rect.h*dpr)));
-  gl.uniformMatrix3fv(u.uM,false,[cy*cz+sy*sx*sz,cx*sz,-sy*cz+cy*sx*sz,-cy*sz+sy*sx*cz,cx*cz,sy*sz+cy*sx*cz,sy*cx,-sx,cy*cx]);
-  gl.uniform1f(u.uAspect,aspect);gl.uniform1f(u.uTear,0);gl.uniform1f(u.uKappa,.55);gl.uniform1f(u.uScale,pose.scale);gl.uniform1f(u.uTime,pose.time);
-  gl.uniform3f(u.uGlow,0,0,0);gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);gl.uniform1f(u.uSpin,packSpin(key));
-  gl.drawArrays(gl.TRIANGLES,0,6*44*72*2);
-}
+function chestReleaseFlight(f){f.halo?.remove();f.img?.remove();f.halo=f.img=null;clearOwnedFx(f);}
+function chestHideLayer(){if(chestFx.layer){chestFx.layer=null;hideOverlayLayer();}}
 // where a pack lands: the floating pack when it is the one on show, otherwise its tray slot
 function chestTarget(key){
   if(key!==save.currentPack){
@@ -373,7 +354,7 @@ function chestLoop(now){
 function chestLoopFrame(now){
   chestFx.raf=0;const L=chestFx.layer||null,t=now/1000;
   if(document.hidden||screen!=='home'||(L&&L.gl.isContextLost())){cancelChestFlights();return;}
-  if(L){const {gl,canvas}=L;gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
+  if(L)clearOverlayLayer(L);
   for(const f of chestFx.flights.slice()){
     const p=chestFly.forceP??Math.min(1,Math.max(0,(now-f.start)/CHEST_T)),to=chestTarget(f.key),goal=to.pose(t);
     if(p>=1){chestFx.flights.splice(chestFx.flights.indexOf(f),1);chestReleaseFlight(f);chestLand(f.key,to,f.tier);continue;}
@@ -383,7 +364,7 @@ function chestLoopFrame(now){
     else{const e=chestEase((p-.5)/.5);r=lerpBox(f.mid,to.rect,e);r.x+=Math.sin(Math.PI*e)*Math.min(70,innerWidth*.15)*f.side;aspect=.75+(to.rect.w/to.rect.h-.75)*e;}
     const k=Math.max(0,(p-.5)/.5);
     if(f.halo){const s=r.w*(1.9+f.tier*.25)*(p<.5?Math.min(1,p/.3):1-.55*k);f.halo.style.transform=`translate(${r.x+r.w/2-s/2}px,${r.y+r.h/2-s/2}px)`;f.halo.style.width=f.halo.style.height=s+'px';}
-    if(f.img){const scale=.82+.18*Math.abs(Math.cos(TAU*chestOut(p)));f.img.style.width=r.w+'px';f.img.style.height=r.h+'px';f.img.style.transform=`translate(${r.x}px,${r.y}px) scaleX(${scale}) rotate(${Math.sin(p*Math.PI)*10*f.side}deg)`;}else if(L){try{chestDraw(L,r,aspect,{yaw:goal.yaw*p+TAU*3*chestOut(p),pitch:goal.pitch*k,roll:goal.roll*k,scale:1.32+(goal.scale-1.32)*k,time:goal.time},f);}catch(e){chestReleaseTex(f);const img=document.createElement('img');img.className='chest-flight';img.alt='';img.src=packThumb(f.key);document.body.appendChild(img);f.img=img;}}
+    if(f.img){const scale=.82+.18*Math.abs(Math.cos(TAU*chestOut(p)));f.img.style.width=r.w+'px';f.img.style.height=r.h+'px';f.img.style.transform=`translate(${r.x}px,${r.y}px) scaleX(${scale}) rotate(${Math.sin(p*Math.PI)*10*f.side}deg)`;}else if(L){try{drawOverlayPack(L,r,aspect,{yaw:goal.yaw*p+TAU*3*chestOut(p),pitch:goal.pitch*k,roll:goal.roll*k,scale:1.32+(goal.scale-1.32)*k,time:goal.time},f.key,true);}catch(e){const img=document.createElement('img');img.className='chest-flight';img.alt='';img.src=packThumb(f.key);document.body.appendChild(img);f.img=img;}}
     if(f.tier&&Math.random()<.35+f.tier*.2)chestWithFx(f,()=>emit(r.x+r.w/2,r.y+r.h*.5,1+f.tier,{colors:DOT_COLORS[f.tier],spread:TAU,speed:[10,60],life:[.4,.9],size:[1,2.4+f.tier*.4],gravity:-20,drag:2,jitter:r.w*.3}));
   }
   if(L){if(chestFx.flights.length)L.canvas.hidden=false;else chestHideLayer();}
@@ -398,7 +379,7 @@ function chestLand(key,to,tier){
   sfx('flip');
 }
 function setChestLock(on){chestBusy=on;document.body.classList.toggle('chest-collecting',on);if(on)levelChest.setAttribute('aria-busy','true');else levelChest.removeAttribute('aria-busy');}
-function chestIdle(){if(chestFx.flights.length||chestFx.queue.length||chestFx.timer)return;chestFx.nextAt=0;chestUnlaunched=0;if(chestBusy){setChestLock(false);renderChest();}}
+function chestIdle(){if(chestFx.flights.length||chestFx.queue.length||chestFx.timer)return;chestFx.nextAt=0;chestUnlaunched=0;chestHideLayer();if(chestBusy){setChestLock(false);renderChest();kickMini();}}
 // One batch scheduler: every queued pack starts 500ms after the previous launch.
 function chestSchedule(){
   if(chestFx.timer||!chestFx.queue.length)return;
@@ -424,13 +405,13 @@ function chestLaunch(key){
   const tier=chestTier(key),cr=levelChest.getBoundingClientRect(),cx=cr.x+cr.width/2,from={x:cx-11,y:cr.y+2,w:22,h:29};
   levelChest.classList.remove('pop');void levelChest.offsetWidth;levelChest.classList.add('pop');clearTimeout(chestLaunch.lid);chestLaunch.lid=setTimeout(()=>levelChest.classList.remove('pop'),500);
   sfx('claim');
-  const flight={key,tier,halo:null,img:null,tex:null,start:performance.now(),from};
+  const flight={key,tier,halo:null,img:null,start:performance.now(),from};
   chestWithFx(flight,()=>{emit(cx,cr.y+cr.height*.4,20+tier*14,{colors:DOT_COLORS[tier],angle:-Math.PI/2,spread:1.6,speed:[60,240+tier*60],life:[.5,1.1],size:[1.2,3.2],gravity:260,drag:1.8});
   if(tier)ripples(cx,cr.y+cr.height/2,TIER_COLORS[tier],tier,30+tier*12,.6,.1);});
   if(key!==save.currentPack&&!tray.querySelector(`[data-pack="${CSS.escape(key)}"]`))renderTray(); // a new kind gets its (still empty) slot now
   const L=motion.matches?null:chestLayer();
   if(motion.matches){chestReleaseFlight(flight);chestLand(key,chestTarget(key),tier);chestIdle();return;}
-  if(L){const dpr=Math.min(2,devicePixelRatio||1),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);if(L.canvas.width!==w||L.canvas.height!==h){L.canvas.width=w;L.canvas.height=h;}L.canvas.style.filter=swapShadow(1);L.canvas.hidden=false;}
+  if(L)L.canvas.hidden=false;
   let img=null;if(!L){img=document.createElement('img');img.className='chest-flight';img.alt='';img.src=packThumb(key);document.body.appendChild(img);}
   const n=chestFx.flights.length,mw=Math.min(170,innerWidth*.44),off=(n%3-1)*mw*.35; // packs in the air at once spread out a little
   let halo=null;if(tier){halo=document.createElement('i');halo.className='chest-halo t'+tier;document.body.appendChild(halo);}

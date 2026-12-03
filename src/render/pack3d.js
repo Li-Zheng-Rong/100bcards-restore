@@ -352,37 +352,112 @@ function isSoftwareGl(gl){
     return /swiftshader|llvmpipe|software|mesa offscreen|basic render/i.test(String(r||''));
   }catch{return false;}
 }
+const PACK_NU=44,PACK_NV=72,NORMAL_W=512,NORMAL_H=256,NORMAL_SX=1.3,NORMAL_SY=.7;
+const PACK_UNIFORMS=['uM','uTear','uPass','uFly','uAspect','uKappa','uScale','uTime','uAlpha','uGlow','uTex','uTexB','uTexE','uTexN','uSpin'];
+let packMeshCache=null,normalDataCache=null;
+function packMesh(){
+  if(packMeshCache)return packMeshCache;
+  const cols=PACK_NU+1,rows=PACK_NV+1,stride=cols*rows;
+  const verts=new Float32Array(stride*2*3);
+  let vo=0;
+  for(const side of [1,-1])for(let j=0;j<=PACK_NV;j++){
+    const v=j/PACK_NV;
+    for(let i=0;i<=PACK_NU;i++){verts[vo++]=i/PACK_NU;verts[vo++]=v;verts[vo++]=side;}
+  }
+  const indices=new Uint16Array(PACK_NU*PACK_NV*2*6);
+  let io=0;
+  for(let s=0;s<2;s++){
+    const base=s*stride;
+    for(let j=0;j<PACK_NV;j++){
+      const r0=base+j*cols,r1=r0+cols;
+      for(let i=0;i<PACK_NU;i++){
+        const a=r0+i,b=a+1,c=r1+i+1,d=r1+i;
+        indices[io++]=a;indices[io++]=b;indices[io++]=c;
+        indices[io++]=a;indices[io++]=c;indices[io++]=d;
+      }
+    }
+  }
+  return packMeshCache={verts,indices,indexCount:indices.length};
+}
+function smoothstepVal(e0,e1,x){
+  const t=Math.max(0,Math.min(1,(x-e0)/(e1-e0)));
+  return t*t*(3-2*t);
+}
+function packNormalData(){
+  if(normalDataCache)return normalDataCache;
+  const HH=1.4423,e=.0022,inv4e=1/(4*e),inv4eH=1/(4*e*HH);
+  const pillowX=u=>smoothstepVal(0,.14,u)*smoothstepVal(0,.14,1-u)*Math.pow(Math.max(0,Math.sin(u*Math.PI)),.42);
+  const pillowY=v=>smoothstepVal(.08,.22,v)*smoothstepVal(.08,.22,1-v)*Math.pow(Math.max(0,Math.sin(Math.max(0,Math.min(1,(v-.08)/.84))*Math.PI)),.32);
+  const crimpY=v=>smoothstepVal(.095,.055,v)+smoothstepVal(.905,.945,v);
+  const Xu=new Float32Array(NORMAL_W),dXu=new Float32Array(NORMAL_W),Su=new Float32Array(NORMAL_W),dSu=new Float32Array(NORMAL_W);
+  for(let x=0;x<NORMAL_W;x++){
+    const u=(x+.5)/NORMAL_W;
+    Xu[x]=pillowX(u);dXu[x]=(pillowX(u+e)-pillowX(u-e))*inv4e;
+    Su[x]=Math.sin(u*185);dSu[x]=(Math.sin((u+e)*185)-Math.sin((u-e)*185))*inv4e;
+  }
+  const Yv=new Float32Array(NORMAL_H),dYv=new Float32Array(NORMAL_H),Cv=new Float32Array(NORMAL_H),dCv=new Float32Array(NORMAL_H);
+  for(let y=0;y<NORMAL_H;y++){
+    const v=(y+.5)/NORMAL_H;
+    Yv[y]=pillowY(v);dYv[y]=-(pillowY(v+e)-pillowY(v-e))*inv4eH;
+    Cv[y]=crimpY(v);dCv[y]=-(crimpY(v+e)-crimpY(v-e))*inv4eH;
+  }
+  const data=new Uint8Array(NORMAL_W*NORMAL_H*4);
+  let o=0;
+  for(let y=0;y<NORMAL_H;y++){
+    const v=(y+.5)/NORMAL_H,yv=Yv[y],dyv=dYv[y],cv=Cv[y],dcv=dCv[y],v9=v*9,v16=v*16,vp=v+e,vm=v-e;
+    for(let x=0;x<NORMAL_W;x++){
+      const u=(x+.5)/NORMAL_W,up=u+e,um=u-e;
+      const rx=(Math.sin(up*22+v9)*Math.sin(v16-up*7)-Math.sin(um*22+v9)*Math.sin(v16-um*7))*inv4e;
+      const ry=-(Math.sin(u*22+vp*9)*Math.sin(vp*16-u*7)-Math.sin(u*22+vm*9)*Math.sin(vm*16-u*7))*inv4eH;
+      const hx=.27*dXu[x]*yv+.018*cv*dSu[x]+.007*rx;
+      const hy=.27*Xu[x]*dyv+.018*dcv*Su[x]+.007*ry;
+      data[o++]=Math.max(0,Math.min(255,Math.round((hx/NORMAL_SX*.5+.5)*255)));
+      data[o++]=Math.max(0,Math.min(255,Math.round((hy/NORMAL_SY*.5+.5)*255)));
+      data[o++]=128;
+      data[o++]=255;
+    }
+  }
+  return normalDataCache=data;
+}
+function createPackGl(canvas,contextOpts){
+  const gl=canvas.getContext('webgl',contextOpts);
+  if(!gl)return null;
+  const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);return sh;};
+  const vs=compile(gl.VERTEX_SHADER,PACK_VS),fs=compile(gl.FRAGMENT_SHADER,PACK_FS);
+  const prog=gl.createProgram();
+  gl.attachShader(prog,vs);gl.attachShader(prog,fs);
+  gl.bindAttribLocation(prog,0,'aP');gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){
+    throw new Error(gl.getProgramInfoLog(prog)||gl.getShaderInfoLog(vs)||gl.getShaderInfoLog(fs));
+  }
+  gl.useProgram(prog);
+  const mesh=packMesh();
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh.verts,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
+  const u={};
+  for(const name of PACK_UNIFORMS)u[name]=gl.getUniformLocation(prog,name);
+  gl.uniform1i(u.uTex,0);gl.uniform1i(u.uTexB,1);gl.uniform1i(u.uTexE,2);gl.uniform1i(u.uTexN,3);
+  const earthTex=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,earthTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paintEarth());
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const normalTex=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,normalTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,NORMAL_W,NORMAL_H,0,gl.RGBA,gl.UNSIGNED_BYTE,packNormalData());
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
+  return {canvas,gl,u,earthTex,normalTex,indexCount:mesh.indexCount};
+}
 export function initPack3d(){
   const canvas=byId('pack3d');
   try{
-    const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
-    if(!gl)return false;
+    const ctx=createPackGl(canvas,{alpha:true,antialias:true,premultipliedAlpha:true});
+    if(!ctx)return false;
+    const {gl,u,earthTex,indexCount}=ctx;
     pack3d.sw=isSoftwareGl(gl);
     pack3d.paintedSig='';
-    const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);return sh;};
-    const vs=compile(gl.VERTEX_SHADER,PACK_VS),fs=compile(gl.FRAGMENT_SHADER,PACK_FS);
-    const prog=gl.createProgram();
-    gl.attachShader(prog,vs);gl.attachShader(prog,fs);
-    gl.bindAttribLocation(prog,0,'aP');gl.linkProgram(prog);
-    if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){
-      throw new Error(gl.getProgramInfoLog(prog)||gl.getShaderInfoLog(vs)||gl.getShaderInfoLog(fs));
-    }
-    gl.useProgram(prog);
-    const NU=44,NV=72,verts=[];
-    for(const side of [1,-1])for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){
-      const u0=i/NU,u1=(i+1)/NU,v0=j/NV,v1=(j+1)/NV;
-      verts.push(u0,v0,side,u1,v0,side,u1,v1,side,u0,v0,side,u1,v1,side,u0,v1,side);
-    }
-    pack3d.count=verts.length/3;
-    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
-    pack3d.u={};
-    for(const name of ['uM','uTear','uPass','uFly','uAspect','uKappa','uScale','uTime','uAlpha','uGlow','uTex','uTexB','uTexE','uSpin'])pack3d.u[name]=gl.getUniformLocation(prog,name);
-    pack3d.tex=[gl.createTexture(),gl.createTexture(),gl.createTexture()];
-    gl.uniform1i(pack3d.u.uTex,0);gl.uniform1i(pack3d.u.uTexB,1);gl.uniform1i(pack3d.u.uTexE,2);
-    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,pack3d.tex[2]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paintEarth());
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
+    pack3d.count=indexCount;
+    pack3d.u=u;
+    pack3d.tex=[gl.createTexture(),gl.createTexture(),earthTex];
     pack3d.gl=gl;pack3d.canvas=canvas;pack3d.ok=true;
     paintPackTextures();
     if(!canvas._recoverBound){canvas._recoverBound=true;canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pack3d.ok=false;showPackFallback();});canvas.addEventListener('webglcontextrestored',()=>{if(initPack3d()){hidePackFallback();wakePack();}});}
@@ -422,15 +497,8 @@ export function paintPackTextures(force=false){
   const sig=`${pack3d.packKey}|${LANG}`;
   if(!force&&pack3d.paintedSig===sig)return;
   pack3d.paintedSig=sig;
-  const gl=pack3d.gl,pair=packLabelPair(pack3d.packKey),sw=pack3d.sw;
-  [false,true].forEach((back,i)=>{
-    const c=pair[i];
-    gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,pack3d.tex[i]);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
-    if(!sw)gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,sw?gl.LINEAR:gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  });
+  const gl=pack3d.gl,pair=packLabelPair(pack3d.packKey);
+  pair.forEach((c,i)=>{gl.activeTexture(gl.TEXTURE0+i);uploadPackTexture(gl,pack3d.tex[i],c);});
 }
 function paintLabelSquare(square,back,key=pack3d.packKey){
   const label=document.createElement('canvas');label.width=Math.round(square.width*.8125);label.height=Math.round(square.width*1.171875);
@@ -470,10 +538,10 @@ function drawPack3d(now){
   const shine=Math.min(1,progress*3);
   gl.uniform3f(u.uGlow,pack3d.glow[0]*shine,pack3d.glow[1]*shine,pack3d.glow[2]*shine);
   gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);
-  gl.drawArrays(gl.TRIANGLES,0,pack3d.count);
+  gl.drawElements(gl.TRIANGLES,pack3d.count,gl.UNSIGNED_SHORT,0);
   if(progress>0&&pack3d.fly<1){
     gl.uniform1f(u.uPass,1);gl.uniform1f(u.uFly,pack3d.fly);gl.uniform1f(u.uAlpha,1-pack3d.fly);
-    gl.drawArrays(gl.TRIANGLES,0,pack3d.count);
+    gl.drawElements(gl.TRIANGLES,pack3d.count,gl.UNSIGNED_SHORT,0);
   }
 }
 /* light and motes pouring out of the torn mouth, drawn behind the pack */
@@ -544,48 +612,109 @@ export function packThumb(key){
   return packThumbs.get(key);
 }
 
-/* Small packs (tray, market) use the same foil shader: one hidden WebGL canvas draws each of them in turn. */
-export const miniPack={ok:false,items:new Set(),tex:new Map(),raf:0,W:300,H:400};
-export function initMiniPack(){
-  if(miniPack.tried)return miniPack.ok;miniPack.tried=true;
+/* Shared secondary WebGL context for tray/market thumbnails, 3D pack swap, and level chest flights. */
+export const miniPack={items:new Set(),raf:0,W:300,H:400};
+export const swap3d={busy:false,finish:null};
+const overlayGl={tried:false,ok:false,canvas:null,gl:null,u:null,indexCount:0,texCache:new Map()};
+const overlayBusy=()=>swap3d.busy||chestBusy||chestFx.flights.length>0;
+function ensureOverlayGl(){
+  if(overlayGl.ok&&overlayGl.gl&&!overlayGl.gl.isContextLost())return overlayGl;
+  if(overlayGl.tried&&!overlayGl.ok)return null;
+  overlayGl.tried=true;
+  let canvas=overlayGl.canvas;
+  if(!canvas){
+    canvas=document.createElement('canvas');canvas.className='swap-layer';canvas.hidden=true;
+    document.body.appendChild(canvas);
+    overlayGl.canvas=canvas;
+  }
   try{
-    const canvas=miniPack.canvas||document.createElement('canvas');canvas.width=miniPack.W;canvas.height=miniPack.H;
-    const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
-    if(!gl)return false;
-    const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);return sh;};
-    const vs=compile(gl.VERTEX_SHADER,PACK_VS),fs=compile(gl.FRAGMENT_SHADER,PACK_FS);
-    const prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);
-    gl.bindAttribLocation(prog,0,'aP');gl.linkProgram(prog);
-    if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog)||gl.getShaderInfoLog(vs)||gl.getShaderInfoLog(fs));
-    gl.useProgram(prog);
-    const NU=30,NV=48,verts=[];
-    for(const side of [1,-1])for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){const u0=i/NU,u1=(i+1)/NU,v0=j/NV,v1=(j+1)/NV;verts.push(u0,v0,side,u1,v0,side,u1,v1,side,u0,v0,side,u1,v1,side,u0,v1,side);}
-    miniPack.count=verts.length/3;
-    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
-    miniPack.u={};for(const name of ['uM','uTear','uPass','uFly','uAspect','uKappa','uScale','uTime','uAlpha','uGlow','uTex','uTexB','uTexE','uSpin'])miniPack.u[name]=gl.getUniformLocation(prog,name);
-    gl.uniform1i(miniPack.u.uTex,0);gl.uniform1i(miniPack.u.uTexB,1);gl.uniform1i(miniPack.u.uTexE,2);
-    const earth=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,earth);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paintEarth());
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
-    Object.assign(miniPack,{ok:true,gl,canvas});
-    if(!canvas._recoverBound){canvas._recoverBound=true;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();miniPack.ok=false;miniPack.tex.clear();});
-    canvas.addEventListener('webglcontextrestored',()=>{miniPack.tried=false;miniPack.ok=false;miniPack.tex.clear();if(initMiniPack()){for(const item of miniPack.items)if(item.fallback||!item.drawnAt)item.drawnAt=0;kickMini();}});}
-    return true;
-  }catch(error){miniPack.ok=false;return false;}
+    const ctx=createPackGl(canvas,{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
+    if(!ctx){overlayGl.ok=false;return null;}
+    Object.assign(overlayGl,{ok:true,gl:ctx.gl,u:ctx.u,indexCount:ctx.indexCount});
+    if(!canvas._recoverBound){
+      canvas._recoverBound=true;
+      canvas.addEventListener('webglcontextlost',e=>{
+        e.preventDefault();
+        overlayGl.ok=false;
+        overlayGl.texCache.clear();
+        swap3d.finish?.();
+        cancelChestFlights();
+      });
+      canvas.addEventListener('webglcontextrestored',()=>{
+        overlayGl.tried=false;overlayGl.ok=false;overlayGl.texCache.clear();
+        if(ensureOverlayGl()){
+          for(const item of miniPack.items)if(item.fallback||!item.drawnAt)item.drawnAt=0;
+          kickMini();
+        }
+      });
+    }
+    return overlayGl;
+  }catch{overlayGl.ok=false;return null;}
 }
-function miniTextures(key){
-  if(miniPack.tex.has(key))return cacheGet(miniPack.tex,key);
-  const gl=miniPack.gl,sw=pack3d.sw,sz=sw?256:512,pair=[false,true].map(back=>{
-    const c=document.createElement('canvas');c.width=c.height=sz;paintLabelSquare(c,back,key);
-    const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);if(!sw)gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,sw?gl.LINEAR:gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    return t;});
-  cachePut(miniPack.tex,key,pair,mobileRender?8:16,old=>old.forEach(t=>gl.deleteTexture(t)));return pair;
+function overlayTexFor(L,key,hiRes=false){
+  const cached=cacheGet(L.texCache,key);
+  if(cached)return cached;
+  const gl=L.gl;
+  let sources=packLabels.get(key);
+  if(!sources){
+    if(hiRes)sources=packLabelPair(key);
+    else{
+      const sz=pack3d.sw?256:512;
+      sources=[false,true].map(back=>{const c=document.createElement('canvas');c.width=c.height=sz;paintLabelSquare(c,back,key);return c;});
+    }
+  }
+  const pair=[];
+  try{
+    sources.forEach((c,i)=>{
+      const t=gl.createTexture();if(!t)throw new Error('Overlay texture unavailable');
+      pair.push(t);gl.activeTexture(gl.TEXTURE0+i);uploadPackTexture(gl,t,c);
+    });
+  }catch(e){pair.forEach(t=>gl.deleteTexture(t));throw e;}
+  return cachePut(L.texCache,key,pair,mobileRender?8:16,old=>old.forEach(t=>gl.deleteTexture(t)));
 }
-function drawMini(item,now){
-  const gl=miniPack.gl,u=miniPack.u,t=now/1000,ph=item.phase,still=motion.matches;
-  const [front,back]=miniTextures(item.key);
+export function invalidateOverlayTextures(){
+  packThumbs.clear();miniCache.clear();packLabels.clear();
+  if(overlayGl.gl&&!overlayGl.gl.isContextLost()){
+    for(const pair of overlayGl.texCache.values())for(const t of pair)overlayGl.gl.deleteTexture(t);
+  }
+  overlayGl.texCache.clear();
+  for(const item of miniPack.items)item.drawnAt=0;
+}
+export function acquireOverlayLayer(filter=''){
+  const L=ensureOverlayGl();
+  if(!L)return null;
+  const dpr=Math.min(2,devicePixelRatio||1),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
+  if(L.canvas.width!==w||L.canvas.height!==h){L.canvas.width=w;L.canvas.height=h;}
+  L.canvas.style.filter=filter;
+  return L;
+}
+export function clearOverlayLayer(L){
+  L.gl.viewport(0,0,L.canvas.width,L.canvas.height);
+  L.gl.clear(L.gl.COLOR_BUFFER_BIT|L.gl.DEPTH_BUFFER_BIT);
+}
+export function drawOverlayPack(L,rect,aspect,pose,key,hiRes=true){
+  const {gl,u,canvas}=L,dpr=canvas.width/innerWidth;
+  const [front,back]=overlayTexFor(L,key,hiRes);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,front);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,back);
+  const {yaw,pitch,roll}=pose,cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.viewport(Math.round(rect.x*dpr),Math.round(canvas.height-(rect.y+rect.h)*dpr),Math.max(1,Math.round(rect.w*dpr)),Math.max(1,Math.round(rect.h*dpr)));
+  gl.uniformMatrix3fv(u.uM,false,[cy*cz+sy*sx*sz,cx*sz,-sy*cz+cy*sx*sz,-cy*sz+sy*sx*cz,cx*cz,sy*sz+cy*sx*cz,sy*cx,-sx,cy*cx]);
+  gl.uniform1f(u.uAspect,aspect);gl.uniform1f(u.uTear,0);gl.uniform1f(u.uKappa,.55);gl.uniform1f(u.uScale,pose.scale);gl.uniform1f(u.uTime,pose.time);
+  gl.uniform3f(u.uGlow,0,0,0);gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);
+  gl.uniform1f(u.uSpin,packSpin(key));
+  gl.drawElements(gl.TRIANGLES,L.indexCount,gl.UNSIGNED_SHORT,0);
+}
+export function hideOverlayLayer(){
+  if(overlayGl.canvas){overlayGl.canvas.hidden=true;overlayGl.canvas.style.filter='';overlayGl.canvas.width=overlayGl.canvas.height=1;}
+  kickMini();
+}
+function drawMini(L,item,now){
+  const {gl,u,canvas}=L,t=now/1000,ph=item.phase,still=motion.matches;
+  canvas.hidden=true;
+  if(canvas.width!==miniPack.W||canvas.height!==miniPack.H){canvas.width=miniPack.W;canvas.height=miniPack.H;}
+  const [front,back]=overlayTexFor(L,item.key,false);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,front);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,back);
   const lift=item.canvas.matches?.(':hover')?1:0;
   const yaw=still?0:.38*Math.sin(t*.8+ph),pitch=still?0:.08*Math.sin(t*.55+ph*1.7)-.05,roll=item.roll;
@@ -595,10 +724,10 @@ function drawMini(item,now){
   gl.uniform1f(u.uAspect,miniPack.W/miniPack.H);gl.uniform1f(u.uTear,0);gl.uniform1f(u.uKappa,.55);gl.uniform1f(u.uScale,1.32+lift*.05);gl.uniform1f(u.uTime,t+ph*3);
   gl.uniform3f(u.uGlow,0,0,0);gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);
   gl.uniform1f(u.uSpin,packSpin(item.key));
-  gl.drawArrays(gl.TRIANGLES,0,miniPack.count);
+  gl.drawElements(gl.TRIANGLES,L.indexCount,gl.UNSIGNED_SHORT,0);
   const c=item.canvas,ctx=item.ctx;
   if(c.width!==Math.round(c.clientWidth*2)){c.width=Math.round(c.clientWidth*2);c.height=Math.round(c.clientHeight*2);}
-  ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(miniPack.canvas,0,0,c.width,c.height);
+  ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(canvas,0,0,c.width,c.height);
   // keep the finished picture, so the tray can be rebuilt without reading the GPU again
   const keep=document.createElement('canvas');keep.width=c.width;keep.height=c.height;keep.getContext('2d').drawImage(c,0,0);cachePut(miniCache,item.key+'|'+item.phase+'|'+c.width,keep,mobileRender?24:48);
 }
@@ -624,10 +753,12 @@ function miniLoop(now){
     if(performance.now()<miniInputUntil){clearTimeout(miniInputTimer);miniInputTimer=setTimeout(kickMini,Math.ceil(miniInputUntil-performance.now())+1);continue;}
     const kept=cacheGet(miniCache,item.key+'|'+item.phase+'|'+w);
     if(kept){if(c.width!==w){c.width=w;c.height=Math.round(c.clientHeight*2);}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(kept,0,0);item.fallback=false;}
+    else if(overlayBusy()){continue;}
     else if(rendered>=(mobileRender?1:2)){more=true;continue;}
     else{
-      rendered++;if(!miniPack.tried)initMiniPack();
-      if(miniPack.ok&&!miniPack.gl.isContextLost()){drawMini(item,(item.phase*1.3+.6)*1000);item.fallback=false;}
+      rendered++;
+      const L=ensureOverlayGl();
+      if(L){drawMini(L,item,(item.phase*1.3+.6)*1000);item.fallback=false;}
       else{const img=new Image(),key=item.key,h=Math.round(c.clientHeight*2);item.fallback=true;img.onload=()=>{if(c.isConnected&&item.key===key&&key===c.dataset.mini&&item.fallback){if(c.width!==w){c.width=w;c.height=h;}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(img,c.width*.10,c.height*.05,c.width*.8,c.height*.9);}};img.src=packThumb(key);}
     }
     item.drawnAt=w;
@@ -648,56 +779,11 @@ export function mountMiniPack(canvas,key,phase=0,roll=0){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&miniPack.items.size&&!miniPack.raf)miniPack.raf=requestAnimationFrame(miniLoop);});
 
-/* Pack swap: both packs stay real 3D the whole way. Each flies on its own full-screen layer with the same shader,
-   starting from exactly the pose it had and ending on exactly the pose it will have, so the hand-off is invisible. */
-export const swap3d={layers:null,busy:false};
-export function swapLayer(forChest=false){
-  const canvas=document.createElement('canvas');canvas.className='swap-layer';canvas.hidden=true;document.body.appendChild(canvas);
-  const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
-  if(!gl){canvas.remove();return null;}
-  try{
-  const compile=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh;};
-  const prog=gl.createProgram();gl.attachShader(prog,compile(gl.VERTEX_SHADER,PACK_VS));gl.attachShader(prog,compile(gl.FRAGMENT_SHADER,PACK_FS));
-  gl.bindAttribLocation(prog,0,'aP');gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog));
-  gl.useProgram(prog);
-  const NU=44,NV=72,verts=[];
-  for(const side of [1,-1])for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){const u0=i/NU,u1=(i+1)/NU,v0=j/NV,v1=(j+1)/NV;verts.push(u0,v0,side,u1,v0,side,u1,v1,side,u0,v0,side,u1,v1,side,u0,v1,side);}
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
-  const u={};for(const name of ['uM','uTear','uPass','uFly','uAspect','uKappa','uScale','uTime','uAlpha','uGlow','uTex','uTexB','uTexE','uSpin'])u[name]=gl.getUniformLocation(prog,name);
-  gl.uniform1i(u.uTex,0);gl.uniform1i(u.uTexB,1);gl.uniform1i(u.uTexE,2);
-  const tex=[gl.createTexture(),gl.createTexture()],earth=gl.createTexture();
-  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,earth);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paintEarth());
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(forChest){cancelChestFlights();canvas.remove();chestFx.layer=null;}else{const old=swap3d.layers;if(!Array.isArray(old)||!old.some(L=>L.canvas===canvas))return;swap3d.finish?.();swap3d.layers=null;for(const L of old)L.canvas.remove();}});
-  return {canvas,gl,u,tex,key:null};
-  }catch(error){canvas.remove();gl.getExtension('WEBGL_lose_context')?.loseContext();throw error;}
-}
-export function initSwap3d(){
-  if(swap3d.layers===null){let a=null,b=null;try{a=swapLayer();b=a&&swapLayer();swap3d.layers=a&&b?[a,b]:false;}catch(e){swap3d.layers=false;}if(!swap3d.layers){a?.canvas.remove();b?.canvas.remove();}}
-  return swap3d.layers||null;
-}
-function swapLayerKey(layer,key){
-  if(layer.key===key)return;
-  const gl=layer.gl,pair=packLabelPair(key);
-  pair.forEach((c,i)=>{gl.activeTexture(gl.TEXTURE0+i);uploadPackTexture(gl,layer.tex[i],c);});
-  layer.key=key;
-}
+/* Pack swap: both packs stay real 3D the whole way on the shared overlay WebGL layer,
+   starting from exactly the pose each had and ending on exactly the pose it will have. */
 // Poses, matching drawPack3d (big) and drawMini (tray) exactly.
 export const bigPose=t=>({yaw:.44*Math.sin(t*.85),pitch:.09*Math.sin(t*.6+1)-.05,roll:-.07,scale:1,time:t});
 export const miniPose=(t,mini,lift)=>({yaw:.38*Math.sin(t*.8+mini.phase),pitch:.08*Math.sin(t*.55+mini.phase*1.7)-.05,roll:mini.roll,scale:1.32+lift*.05,time:t+mini.phase*3});
-function drawSwapLayer(layer,rect,aspect,pose,key){
-  const {gl,u,canvas}=layer,dpr=canvas.width/innerWidth;
-  const {yaw,pitch,roll}=pose,cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
-  gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.viewport(Math.round(rect.x*dpr),Math.round(canvas.height-(rect.y+rect.h)*dpr),Math.max(1,Math.round(rect.w*dpr)),Math.max(1,Math.round(rect.h*dpr)));
-  gl.uniformMatrix3fv(u.uM,false,[cy*cz+sy*sx*sz,cx*sz,-sy*cz+cy*sx*sz,-cy*sz+sy*sx*cz,cx*cz,sy*sz+cy*sx*cz,sy*cx,-sx,cy*cx]);
-  gl.uniform1f(u.uAspect,aspect);gl.uniform1f(u.uTear,0);gl.uniform1f(u.uKappa,.55);gl.uniform1f(u.uScale,pose.scale);gl.uniform1f(u.uTime,pose.time);
-  gl.uniform3f(u.uGlow,0,0,0);gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);
-  gl.uniform1f(u.uSpin,packSpin(key));
-  gl.drawArrays(gl.TRIANGLES,0,6*44*72*2);
-}
 
 export function swapShadow(k){
   const a=SWAP_SHADOW_BIG,b=SWAP_SHADOW_TRAY,l=i=>a[i]+(b[i]-a[i])*k,rgb=a[4].split(',').map((v,i)=>Math.round(+v+(+b[4].split(',')[i]-v)*k));
@@ -705,14 +791,12 @@ export function swapShadow(k){
 }
 /* outKey leaves the big spot for trayCanvas; inKey leaves trayRect for the big spot. bigCanvas is #pack3d. */
 export function runPackSwap({outKey,inKey,bigCanvas,trayCanvas,trayRect,fromMini,toMini,onStart,onEnd}){
-  const layers=initSwap3d();if(!layers)return false;
-  const [outL,inL]=layers;
+  if(chestBusy||chestFx.flights.length)return false;
+  const L=acquireOverlayLayer();if(!L)return false;
   swap3d.busy=true;
-  const finish=()=>{if(!swap3d.busy)return;swap3d.busy=false;swap3d.finish=null;for(const L of layers){L.canvas.hidden=true;L.canvas.style.filter='';L.canvas.width=L.canvas.height=1;}onEnd();};
+  const finish=()=>{if(!swap3d.busy)return;swap3d.busy=false;swap3d.finish=null;onEnd();hideOverlayLayer();};
   swap3d.finish=finish;
-  try{swapLayerKey(outL,outKey);swapLayerKey(inL,inKey);}catch(e){finish();return false;}
-  const dpr=Math.min(2,devicePixelRatio||1);
-  for(const L of layers){const w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);if(L.canvas.width!==w||L.canvas.height!==h){L.canvas.width=w;L.canvas.height=h;}}
+  try{overlayTexFor(L,outKey,true);overlayTexFor(L,inKey,true);}catch(e){finish();return false;}
   const start=performance.now(),total=swap3d.total||760;
   const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
   const box=r=>({x:r.x,y:r.y,w:r.width,h:r.height});
@@ -721,18 +805,18 @@ export function runPackSwap({outKey,inKey,bigCanvas,trayCanvas,trayRect,fromMini
   let started=false;
   const frame=now=>{
     if(swap3d.finish!==finish)return;
-    if(screen!=='home'||document.hidden||layers.some(L=>L.gl.isContextLost())){finish();return;}
+    if(screen!=='home'||document.hidden||L.gl.isContextLost()){finish();return;}
     try{
     const T=swap3d.forceT??Math.min(1,(performance.now()-start)/total),e=ease(T),t=now/1000;
-    const big=box(bigCanvas.getBoundingClientRect()),bigAspect=big.w/big.h,tray=box(trayCanvas.getBoundingClientRect()),lift=trayCanvas.matches(':hover')?1:0;
+    const big=box(bigCanvas.getBoundingClientRect()),bigAspect=big.w/big.h,trayBox=box(trayCanvas.getBoundingClientRect()),lift=trayCanvas.matches(':hover')?1:0;
     const side=Math.min(90,innerWidth*.18);
+    clearOverlayLayer(L);
     // outgoing: big -> tray
-    drawSwapLayer(outL,lerpRect(big,tray,e,-side),bigAspect+(.75-bigAspect)*e,lerpPose(bigPose(t),miniPose(t,toMini,lift),e,-1),outKey);
-    outL.canvas.style.filter=swapShadow(e);
+    drawOverlayPack(L,lerpRect(big,trayBox,e,-side),bigAspect+(.75-bigAspect)*e,lerpPose(bigPose(t),miniPose(t,toMini,lift),e,-1),outKey,true);
     // incoming: tray slot -> big
-    drawSwapLayer(inL,lerpRect(box(trayRect),big,e,side),.75+(bigAspect-.75)*e,lerpPose(miniPose(t,fromMini,0),bigPose(t),e,1),inKey);
-    inL.canvas.style.filter=swapShadow(1-e);
-    if(!started){started=true;for(const L of layers)L.canvas.hidden=false;onStart();}
+    drawOverlayPack(L,lerpRect(box(trayRect),big,e,side),.75+(bigAspect-.75)*e,lerpPose(miniPose(t,fromMini,0),bigPose(t),e,1),inKey,true);
+    L.canvas.style.filter=swapShadow(1-e);
+    if(!started){started=true;L.canvas.hidden=false;onStart();}
     if(T<1){requestAnimationFrame(frame);return;}
     // the real packs take over on this same frame
     finish();
