@@ -1,0 +1,15 @@
+{
+  "name": "100bcards",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "1000亿分之一 (1 in 100 Billion) — restored modular ES module web project.",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

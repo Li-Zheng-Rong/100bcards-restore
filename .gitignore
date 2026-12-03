@@ -1,0 +1,8 @@
+dist/
+node_modules/
+.DS_Store
+
+# Original browser download backup and personal save export (excluded from VCS)
+1000亿分之一.html
+1000亿分之一_files/
+100bcards-save.json
