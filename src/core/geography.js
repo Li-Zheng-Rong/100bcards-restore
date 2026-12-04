@@ -1,6 +1,6 @@
 // Country resolution, local historical timelines, and birth-geography sampling.
 
-import { randomFor, weighted } from './population.js';
+import { randomFor, weighted } from './prng.js';
 import { BIRTH_GEOGRAPHY_ACCEPT, BIRTH_GEOGRAPHY_MASS, BIRTH_GROUPS, LOCAL_TIMELINES, NATIONS, NATION_ALIAS, NATION_TL, PLACE_NATIONS, TIMELINE_BY_COUNTRY, TIMELINE_BY_PLACE } from '../data/geography.js';
 
 const PREHISTORY=year=>year<-10000?'旧石器时代':'新石器时代';

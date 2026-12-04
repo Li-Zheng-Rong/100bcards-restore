@@ -496,3 +496,7 @@ export function drawPityUR(owned,groups=null,accepts=()=>true){
   }
   return fallback??drawPerson(11451419198);
 }
+
+export const SHELF_TIER = { normal: 0, blue: 1, purple: 2, gold: 3 };
+export const shelfOf = key => packKind(key).shelf ?? 'normal';
+export const shelfKinds = shelf => Object.keys(PACK_KINDS).filter(k => PACK_KINDS[k].shelf === shelf);

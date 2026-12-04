@@ -1,7 +1,48 @@
 // Wish catalog construction and per-person wish generation.
 
-import { CHIANG_ID, correctedHistoricalWish, historicalProfile, pick, randomFor } from './population.js';
+import { HISTORICAL_WISH_FIXES, HISTORICAL_WISH_REPLACEMENTS } from '../data/historical-profiles.js';
 import { PROFILES, tokens } from '../data/demographics.js';
+import { historicalById, historicalProfile } from './historical.js';
+import { CHIANG_ID, pick, randomFor } from './prng.js';
+
+const ELECTED_OFFICE_COUNTRIES=new Set(['US','GB','CA','AU','NZ','IN','JP','ZA','BR','AR','CL','MX','KR','PH','IS','IE','IL']);
+const EAST_ASIAN_EXAM_COUNTRIES=new Set(['CN','TW','HK','MO','KR','KP','VN']);
+const ZHANG_QIAN_ID=43617863174;
+const DAVID_RICARDO_ID=83617642782; // Ricardo worked as a stockbroker before writing on economics.
+export function correctedHistoricalWish(id,historical,age,year,wish){
+  const personal=HISTORICAL_WISH_FIXES[id]?.findLast(([fromAge])=>age>=fromAge);
+  if(personal)return {text:personal[1],kind:'famous',id:0};
+  if(!wish)return wish;
+
+  const {occupation,country,categoryIndex}=historical;
+  const text=wish.text;
+  const rawTitle=historicalById.get(id)?.[3]??historical.title;
+  const rulerWithElection=categoryIndex===2&&/(总统|首相|总理)/.test(rawTitle)&&
+    (ELECTED_OFFICE_COUNTRIES.has(country)||country==='FR'&&year>=1870||country==='DE'&&year>=1949);
+  const mathematician=occupation==='MATHEMATICIAN'||/数学家/.test(rawTitle);
+  const officeExam=categoryIndex===4&&(!EAST_ASIAN_EXAM_COUNTRIES.has(country)&&year<1800||country==='CN'&&year<605);
+
+  let correction;
+  if(occupation==='ASTRONAUT'&&age>=14*12)correction=age<18*12?'training':'flight';
+  else if(occupation==='ECONOMIST'&&categoryIndex===6&&id!==DAVID_RICARDO_ID&&/小买卖|橱窗|生意|起步的钱|合伙人|大买卖|公司|账面|产业/.test(text)){
+    correction=age<18*12?'economyYouth':age<55*12?'economy':'economyElder';
+  }else if(rulerWithElection&&text==='希望儿孙们别为了这把椅子反目')correction='elected';
+  else if(year<1200&&text==='想把家里的钟拆开看看')correction='clock';
+  else if(year<1400&&text==='希望能有一间自己的小实验室'&&(mathematician||occupation==='LINGUIST'||occupation==='PHILOSOPHER'))correction='earlyStudy';
+  else if(year<1450&&text==='希望研究的钱能批下来')correction='earlySupport';
+  else if(text==='希望明天观测是个晴天'){
+    if(mathematician||occupation==='COMPUTER SCIENTIST'||occupation==='LINGUIST')correction='computation';
+    else if(occupation==='CHEMIST')correction='laboratory';
+  }else if(year<1200&&mathematician&&text==='希望这个实验能成功')correction='proof';
+  else if(year<1500&&text==='希望这次稿子别被退回来')correction='manuscript';
+  else if(year<500&&text==='希望第一本书能出版')correction='scholarship';
+  else if(officeExam&&text==='希望这次考试能中')correction='official';
+  else if(officeExam&&text==='希望能考个好名次让家里高兴')correction='childhoodReading';
+  else if(occupation==='DANCER'&&/练琴|嗓子|没写完的曲子|写出一首/.test(text))correction=age>=55*12?'danceLate':'dance';
+  else if(occupation==='SCULPTOR'&&text==='希望能画出心里那种颜色')correction='marble';
+  else if(id===ZHANG_QIAN_ID&&text==='想知道海的那边是什么')correction='overland';
+  return correction?{text:HISTORICAL_WISH_REPLACEMENTS[correction][0],kind:'famous',id:0}:wish;
+}
 
 const WISH_GROUPS=new Map();
 const WISH_CATALOG=new Map();

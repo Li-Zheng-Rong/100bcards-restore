@@ -1,36 +1,12 @@
-// Shared art helpers, procedural paper texture, and Canvas 2D isometric pixel-art portraits.
+// Canvas 2D card back artwork and isometric pixel-art portraits.
 
 import { motion } from '../audio/synth.js';
-import { CHIANG_ID, randomFor } from '../core/population.js';
+import { CHIANG_ID, randomFor } from '../core/prng.js';
 import { BUFFETT_ID } from '../data/historical-profiles.js';
 import { ISO_OX, ISO_OY, PX_BAYER, PX_BODIES, PX_CLOTH, PX_DRESS, PX_GROUND, PX_H, PX_HATS, PX_HEADS, PX_ITEMS, PX_SCENES, PX_SKIES, PX_SKIN, PX_SLOTS, PX_SPR, PX_SPR_PAL, PX_W } from '../data/pixel-art.js';
-import { fx, sky, sprite } from './fx.js';
-import { cachePut, drawGlobe2D, mobileRender, paintSpace, shade } from './pack3d.js';
+import { cachePut, mobileRender, shade } from './canvas-utils.js';
+import { drawGlobe2D, paintSpace } from './pack-label.js';
 
-export const TAU=Math.PI*2;
-export const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-export const mixHex=(a,b,t)=>{const x=hexRgb(a),y=hexRgb(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('');};
-export const rgba=(h,a)=>{const [r,g,b]=hexRgb(h);return `rgba(${r},${g},${b},${a})`;};
-
-export function spacedText(ctx,text,x,y,track){
-  const chars=[...text],widths=chars.map(c=>ctx.measureText(c).width);
-  let px=x-(widths.reduce((a,b)=>a+b,0)+track*(chars.length-1))/2;
-  ctx.textAlign='left';
-  chars.forEach((c,i)=>{ctx.fillText(c,px,y);px+=widths[i]+track;});
-}
-export function paperTexture(strength){
-  const c=document.createElement('canvas');c.width=c.height=180;
-  const ctx=c.getContext('2d'),img=ctx.createImageData(180,180),rng=randomFor(20261112,0x5eed);
-  for(let i=0;i<img.data.length;i+=4){const v=rng();img.data[i]=img.data[i+1]=img.data[i+2]=v<.5?70:255;img.data[i+3]=Math.floor(rng()*22*strength);}
-  ctx.putImageData(img,0,0);
-  ctx.lineCap='round';
-  for(let i=0;i<220;i++){
-    const x=rng()*180,y=rng()*180,a=rng()*TAU,l=3+rng()*9;
-    ctx.strokeStyle=rng()<.5?`rgba(90,70,40,${.1*strength})`:`rgba(255,255,255,${.3*strength})`;ctx.lineWidth=.4+rng()*.5;
-    ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+Math.cos(a)*l*.5+rng()*2,y+Math.sin(a)*l*.5+rng()*2,x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();
-  }
-  return c.toDataURL();
-}
 export function drawCardBack(canvas){
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,u=w/100;
   paintSpace(ctx,w,h,13);

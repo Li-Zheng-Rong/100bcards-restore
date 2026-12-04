@@ -34,41 +34,44 @@ function buildInlineCss() {
   return cssParts.join('\n');
 }
 
-// Explicit evaluation order matching the core module dependency graph (locales are gzipped separately on demand).
-const BUNDLE_ORDER = [
-  'src/utils/dom.js',
-  'src/data/name-romanization.js',
-  'src/data/historical-bios.js',
-  'src/data/abilities.js',
-  'src/data/historical-profiles.js',
-  'src/data/demographics.js',
-  'src/data/geography.js',
-  'src/data/pixel-art.js',
-  'src/data/pack-art.js',
-  'src/data/name-packs.js',
-  'src/i18n/s2t.js',
-  'src/core/names.js',
-  'src/core/population.js',
-  'src/core/wishes.js',
-  'src/core/geography.js',
-  'src/core/packs.js',
-  'src/core/storage.js',
-  'src/i18n/index.js',
-  'src/render/portraits.js',
-  'src/render/pack3d.js',
-  'src/audio/synth.js',
-  'src/render/fx.js',
-  'src/ui/interface.js',
-  'src/ui/pack-opener.js',
-  'src/ui/market.js',
-  'src/ui/tray.js',
-  'src/ui/share-gift.js',
-  'src/ui/level-chest.js',
-  'src/ui/trophies.js',
-  'src/ui/save-transfer.js',
-  'src/ui/bootstrap.js',
-  'src/main.js',
-];
+const STATIC_IMPORT_RE = /^\s*(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/gm;
+const SIDE_EFFECT_IMPORT_RE = /^\s*import\s+['"]([^'"]+)['"]/gm;
+
+function resolveBundleOrder(entryRel) {
+  const state = new Map(); // 0 = visiting, 1 = done
+  const stack = [];
+  const order = [];
+
+  function visit(rel) {
+    const norm = rel.split(path.sep).join('/');
+    if (state.get(norm) === 1) return;
+    if (state.get(norm) === 0) {
+      const cycle = [...stack.slice(stack.indexOf(norm)), norm].join(' -> ');
+      throw new Error(`Circular dependency detected during bundle resolution: ${cycle}`);
+    }
+    state.set(norm, 0);
+    stack.push(norm);
+    const full = path.join(ROOT, norm);
+    const code = fs.readFileSync(full, 'utf8');
+    const deps = new Set();
+    for (const re of [STATIC_IMPORT_RE, SIDE_EFFECT_IMPORT_RE]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(code))) {
+        const targetAbs = path.resolve(path.dirname(full), m[1]);
+        const targetRel = path.relative(ROOT, targetAbs).split(path.sep).join('/');
+        deps.add(targetRel);
+      }
+    }
+    for (const dep of deps) visit(dep);
+    stack.pop();
+    state.set(norm, 1);
+    order.push(norm);
+  }
+
+  visit(entryRel);
+  return order;
+}
 
 const LOCALE_FILES = [
   ['en', 'src/i18n/locales/en.js'],
@@ -92,9 +95,11 @@ const LOCALE_FILES = [
 
 function stripEsmSyntax(rel, code) {
   const out = code
-    .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];\s*$/gm, '')
-    .replace(/^import\s+['"][^'"]+['"];\s*$/gm, '')
-    .replace(/^export\s+(?=(?:async\s+)?function|const|let|var|class)/gm, '');
+    .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
+    .replace(/^\s*import\s+['"][^'"]+['"];?\s*$/gm, '')
+    .replace(/^\s*export\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+    .replace(/^\s*export\s+\{[^}]*\};?\s*$/gm, '')
+    .replace(/^\s*export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm, '');
   return `// === ${rel} ===\n${out.trim()}`;
 }
 
@@ -105,8 +110,17 @@ function gzipBase64(text) {
 function buildStandaloneHtml() {
   const template = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const css = buildInlineCss();
-  const jsParts = BUNDLE_ORDER.map((rel) => stripEsmSyntax(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8')));
+  const bundleOrder = resolveBundleOrder('src/main.js');
+  const jsParts = bundleOrder.map((rel) => stripEsmSyntax(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8')));
   const coreJs = `(async () => {\n'use strict';\n${jsParts.join('\n\n')}\n})();`;
+
+  // Catch top-level identifier collisions or syntax issues across concatenated modules at build time.
+  try {
+    new Function(coreJs);
+  } catch (err) {
+    throw new Error(`Standalone bundle syntax/collision check failed: ${err.message}`);
+  }
+
   const coreGz = gzipBase64(coreJs);
   const localeGz = {};
   for (const [key, rel] of LOCALE_FILES) {
@@ -120,15 +134,18 @@ function buildStandaloneHtml() {
   (new Function(code))();
 })();`;
 
-  return template
-    .replace(
-      /<link\s+rel="stylesheet"\s+href="\.\/src\/styles\/main\.css"\s*\/?>/,
-      () => `<style>\n${css}\n</style>`
-    )
-    .replace(
-      /<script\s+type="module"\s+src="\.\/src\/main\.js"\s*><\/script>/,
-      () => `<script>\n${bootstrap}\n</script>`
-    );
+  return {
+    moduleCount: bundleOrder.length,
+    html: template
+      .replace(
+        /<link\s+rel="stylesheet"\s+href="\.\/src\/styles\/main\.css"\s*\/?>/,
+        () => `<style>\n${css}\n</style>`,
+      )
+      .replace(
+        /<script\s+type="module"\s+src="\.\/src\/main\.js"\s*><\/script>/,
+        () => `<script>\n${bootstrap}\n</script>`,
+      ),
+  };
 }
 
 // 1. Clean & emit modular static site in dist/
@@ -138,9 +155,9 @@ fs.copyFileSync(path.join(ROOT, 'index.html'), path.join(DIST, 'index.html'));
 copyDir(path.join(ROOT, 'src'), path.join(DIST, 'src'));
 
 // 2. Emit self-contained single-file offline build
-const standalone = buildStandaloneHtml();
+const { html: standalone, moduleCount } = buildStandaloneHtml();
 const standalonePath = path.join(DIST, '100bcards-standalone.html');
 fs.writeFileSync(standalonePath, standalone, 'utf8');
 
 console.log(`Built modular static site -> dist/index.html + dist/src/`);
-console.log(`Built standalone offline HTML -> dist/100bcards-standalone.html (${(standalone.length / 1024 / 1024).toFixed(2)} MB)`);
+console.log(`Built standalone offline HTML -> dist/100bcards-standalone.html (${moduleCount} modules, ${(standalone.length / 1024 / 1024).toFixed(2)} MB)`);

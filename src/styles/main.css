@@ -1,7 +1,6 @@
-/* Ordered stylesheet entry preserving the original CSS cascade. */
+/* Domain-organized stylesheet manifest (fonts -> tokens -> home -> card -> views). */
 @import "./fonts.css";
-@import "./base.css";
-@import "./card-material.css";
-@import "./home-market.css";
-@import "./trophies-level.css";
-@import "./i18n-layout.css";
+@import "./tokens.css";
+@import "./home.css";
+@import "./card.css";
+@import "./views.css";

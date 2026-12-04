@@ -1,25 +1,35 @@
-// Application entry point: initializes active locale, UI modules, and startup choreography.
+// Application entry point: initializes active locale, UI subsystems, and startup choreography.
 
 import { detectLang, ensureLocale, setLang } from './i18n/index.js';
-import { initPendingState } from './ui/pack-opener.js';
-import { initInterface } from './ui/interface.js';
+import { initDialog } from './ui/dialog.js';
+import { initRouter } from './ui/router.js';
+import { initCardView } from './ui/card-view.js';
+import { initBinder } from './ui/binder.js';
+import { initPendingState, initPackOpener } from './ui/pack-opener.js';
 import { initTray } from './ui/tray.js';
+import { initLevelBar } from './ui/level-bar.js';
 import { initLevelChest } from './ui/level-chest.js';
 import { initTrophies } from './ui/trophies.js';
+import { initMarket } from './ui/market.js';
+import { initShareGift } from './ui/share-gift.js';
 import { initSaveTransfer } from './ui/save-transfer.js';
 import { initBootstrap } from './ui/bootstrap.js';
-import './ui/market.js';
-import './ui/share-gift.js';
-import './audio/synth.js';
-import './render/fx.js';
 
 const initialLang = detectLang();
 await ensureLocale(initialLang);
 setLang(initialLang, false, false);
+
+initDialog();
+initRouter();
+initCardView();
+initBinder();
 initPendingState();
-initInterface();
+initPackOpener();
 initTray();
+initLevelBar();
 initLevelChest();
 initTrophies();
+initMarket();
+initShareGift();
 initSaveTransfer();
 initBootstrap();

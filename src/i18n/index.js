@@ -153,7 +153,7 @@ export function tr(s,lang=LANG){
   if(lang==='zh'||!s||!HAN.test(s))return s;
   if(lang==='zh-Hant')return I18N[lang].words[s]??toHant(s);
   const t=s.trim();if(!t)return s;
-  if(lang!=='zh-Hant'){const latin=NAME_LATIN.get(t);if(latin){const n=localName(t,lang)??latin;return t===s?n:s.replace(t,n);}}
+  if(lang!=='zh-Hant'){const latin=NAME_LATIN.get(t);if(latin){const n=localName(t,lang,toHant)??latin;return t===s?n:s.replace(t,n);}}
   let out=trIn(lang,t)??(lang!=='en'?trIn('en',t):null);
   if(out===null)return s;
   const post=I18N[lang]?.post;if(post)out=post(out);

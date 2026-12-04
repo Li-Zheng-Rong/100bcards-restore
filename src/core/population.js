@@ -1,62 +1,18 @@
 // Population math, rarities, attributes, abilities, historical profiles, and person simulation.
 
 import { eraFor, originOf } from './geography.js';
+import { DRAW_WEIGHT, HISTORICAL_BONUS, HISTORICAL_CATEGORIES, HISTORICAL_FAME_ORDER, HISTORICAL_OCCUPATION_CODES, HISTORICAL_ROWS, historicalById, historicalProfile, historicalProfileWishes, retiredHistoricalIds, supportedPersonId } from './historical.js';
 import { NAME_LATIN, registerLatinName } from './names.js';
-import { wishFor } from './wishes.js';
+import { CHIANG_ID, MOD_B, MOD_B2, TOTAL, TOTAL_BIG, clamp, mulAddMod, number, pick, randomFor, weighted } from './prng.js';
+import { correctedHistoricalWish, wishFor } from './wishes.js';
 import { EXTRA_TRAITS, SKILLS, TRAITS } from '../data/abilities.js';
 import { AGRARIAN_WORK, ATTRIBUTE_QUANTILES, BIRTH_ANCHORS, EARLY_MODERN_JOBS, EPOCHS, FAMOUS_MERIT_BY_NAME, MODERN_JOBS, NAME_POOLS, PROFILES, REGIONAL_WEIGHTS, REGIONS, SETTLED_JOBS, jobTable, tokens } from '../data/demographics.js';
-import { HISTORICAL_FAME_ORDER_ALL, HISTORICAL_OCCUPATIONS, HISTORICAL_OCCUPATION_CODES_ALL, HISTORICAL_ROWS_ALL, RETIRED_HISTORICAL_IDS } from '../data/historical-bios.js';
-import { BUFFETT_ID, HISTORICAL_EDITORIAL_TALENTS, HISTORICAL_PROFILES, HISTORICAL_WISH_FIXES, HISTORICAL_WISH_REPLACEMENTS } from '../data/historical-profiles.js';
+import { HISTORICAL_OCCUPATIONS } from '../data/historical-bios.js';
+import { BUFFETT_ID, HISTORICAL_EDITORIAL_TALENTS } from '../data/historical-profiles.js';
 
-export const TOTAL = 100_000_000_000;
-export const TOTAL_BIG = BigInt(TOTAL);
-const MOD_B = 32768, MOD_B2 = 1073741824;
-export function mulAddMod(a, b, off) {
-  const b2 = Math.floor(b / MOD_B2);
-  const rem = b - b2 * MOD_B2;
-  const b1 = rem >>> 15;
-  const b0 = rem & 32767;
-  let t = (a * b2) % TOTAL;
-  t = (t * MOD_B + a * b1) % TOTAL;
-  return (t * MOD_B + a * b0 + off) % TOTAL;
-}
-export const number = n => n.toLocaleString('zh-CN');
-export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-export const randomFor = (id, salt = 0) => {
-  const mix = seed => {
-    let x = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad);
-    x = Math.imul(x ^ (x >>> 15), 0x735a2d97);
-    return x ^ (x >>> 15);
-  };
-  const high = Math.floor(id / 4294967296);
-  let a=mix((id|0)^salt), b=mix(high^salt^0x85ebca6b);
-  let c=mix((id|0)^0x9e3779b9), d=mix(high^0x6d2b79f5);
-  return () => {
-    const value=(a+b+d)|0;
-    d=(d+1)|0;
-    a=b^(b>>>9);
-    b=(c+(c<<3))|0;
-    c=(((c<<21)|(c>>>11))+value)|0;
-    return (value>>>0)/4294967296;
-  };
-};
-export const HISTORICAL_BONUS=99;
+export { CHIANG_ID, DRAW_WEIGHT, HISTORICAL_BONUS, HISTORICAL_FAME_ORDER, HISTORICAL_ROWS, TOTAL, TOTAL_BIG, clamp, correctedHistoricalWish, historicalById, historicalProfile, historicalProfileWishes, mulAddMod, number, pick, randomFor, retiredHistoricalIds, supportedPersonId, weighted };
+
 const PRESENT_MONTH=2026*12+10;
-const HISTORICAL_CATEGORIES=['科学家','哲学家','国家或政府首脑','将领','大臣','宗教人物','其他历史名人'];
-// Only people whose whole life is known: the living are left out.
-export const CHIANG_ID=88202537867;
-export const supportedPersonId=id=>id===BUFFETT_ID||(id>=1&&id<=TOTAL);
-export const HISTORICAL_ROWS=HISTORICAL_ROWS_ALL.filter(row=>row[7]!==null);
-HISTORICAL_ROWS.push([88202537867,"蒋介石",3,"统帅",22653,10,31,23703,4,"中国","东亚","CN",0,0,"Q16574",[[214,637,4],[203,873,4],[190,18427,3],[211,53681,3],[215,2137486,2],[217,3864219,2],[86,103728451,1],[78,257913682,1]],"Chiang Kai-shek",65,42]);
-HISTORICAL_OCCUPATIONS.set(CHIANG_ID,'MILITARY PERSONNEL');
-HISTORICAL_ROWS.push([BUFFETT_ID,"沃伦·巴菲特",6,"投资家",23167,8,30,24323,12,"美国","美洲","US",0,0,"Q47213",[],"Warren Buffett",52,75,1]);
-HISTORICAL_OCCUPATIONS.set(BUFFETT_ID,'BUSINESSPERSON');
-const HISTORICAL_OCCUPATION_CODES=HISTORICAL_OCCUPATION_CODES_ALL.filter((_,i)=>HISTORICAL_ROWS_ALL[i][7]!==null);
-export const HISTORICAL_FAME_ORDER=HISTORICAL_FAME_ORDER_ALL.filter(id=>HISTORICAL_ROWS.some(row=>row[0]===id));
-HISTORICAL_FAME_ORDER.push(CHIANG_ID);
-export const historicalById=new Map(HISTORICAL_ROWS.map(row=>[row[0],row]));
-export const retiredHistoricalIds=new Set(RETIRED_HISTORICAL_IDS);
-export const DRAW_WEIGHT=TOTAL+HISTORICAL_BONUS*HISTORICAL_ROWS.length;
 function idForTicket(ticket){
   if(ticket<TOTAL)return ticket+1;
   return HISTORICAL_ROWS[Math.floor((ticket-TOTAL)/HISTORICAL_BONUS)][0];
@@ -75,14 +31,6 @@ function drawId(){
     id=idForTicket(raw % DRAW_WEIGHT);
   } while(retiredHistoricalIds.has(id));
   return id;
-}
-export const pick = (items, rng) => items[Math.floor(rng()*items.length)];
-export function weighted(items, rng){
-  let value = rng() * items.reduce((sum, item) => sum + item[0], 0);
-  for(const [weight, item] of items){
-    if((value -= weight) < 0) return item;
-  }
-  return items.at(-1)[1];
 }
 export const RARITIES = [
   {key:'N', threshold:TOTAL, label:'常见', rank:'常见分布', short:'普通'},
@@ -211,54 +159,6 @@ export const ABILITIES = TRAITS.map(([name,description,examples],seed)=>({seed,n
     return {...ability,multiplier,offset:Math.floor(rng()*TOTAL)};
   });
 const ABILITY_INDEX_BY_NAME=new Map(ABILITIES.map(({name},i)=>[name,i]));
-
-export const historicalProfile = id => Object.hasOwn(HISTORICAL_PROFILES, id) ? HISTORICAL_PROFILES[id] : null;
-export const historicalProfileWishes = new Map();
-for (const [,,,wishes] of Object.values(HISTORICAL_PROFILES)) {
-  for (const [,zh,en] of wishes) historicalProfileWishes.set(zh,en);
-}
-
-for(const phases of Object.values(HISTORICAL_WISH_FIXES)){
-  for(const [,zh,en] of phases)historicalProfileWishes.set(zh,en);
-}
-const ELECTED_OFFICE_COUNTRIES=new Set(['US','GB','CA','AU','NZ','IN','JP','ZA','BR','AR','CL','MX','KR','PH','IS','IE','IL']);
-const EAST_ASIAN_EXAM_COUNTRIES=new Set(['CN','TW','HK','MO','KR','KP','VN']);
-const ZHANG_QIAN_ID=43617863174;
-const DAVID_RICARDO_ID=83617642782; // Ricardo worked as a stockbroker before writing on economics.
-export function correctedHistoricalWish(id,historical,age,year,wish){
-  const personal=HISTORICAL_WISH_FIXES[id]?.findLast(([fromAge])=>age>=fromAge);
-  if(personal)return {text:personal[1],kind:'famous',id:0};
-  if(!wish)return wish;
-
-  const {occupation,country,categoryIndex}=historical;
-  const text=wish.text;
-  const rawTitle=historicalById.get(id)?.[3]??historical.title;
-  const rulerWithElection=categoryIndex===2&&/(总统|首相|总理)/.test(rawTitle)&&
-    (ELECTED_OFFICE_COUNTRIES.has(country)||country==='FR'&&year>=1870||country==='DE'&&year>=1949);
-  const mathematician=occupation==='MATHEMATICIAN'||/数学家/.test(rawTitle);
-  const officeExam=categoryIndex===4&&(!EAST_ASIAN_EXAM_COUNTRIES.has(country)&&year<1800||country==='CN'&&year<605);
-
-  let correction;
-  if(occupation==='ASTRONAUT'&&age>=14*12)correction=age<18*12?'training':'flight';
-  else if(occupation==='ECONOMIST'&&categoryIndex===6&&id!==DAVID_RICARDO_ID&&/小买卖|橱窗|生意|起步的钱|合伙人|大买卖|公司|账面|产业/.test(text)){
-    correction=age<18*12?'economyYouth':age<55*12?'economy':'economyElder';
-  }else if(rulerWithElection&&text==='希望儿孙们别为了这把椅子反目')correction='elected';
-  else if(year<1200&&text==='想把家里的钟拆开看看')correction='clock';
-  else if(year<1400&&text==='希望能有一间自己的小实验室'&&(mathematician||occupation==='LINGUIST'||occupation==='PHILOSOPHER'))correction='earlyStudy';
-  else if(year<1450&&text==='希望研究的钱能批下来')correction='earlySupport';
-  else if(text==='希望明天观测是个晴天'){
-    if(mathematician||occupation==='COMPUTER SCIENTIST'||occupation==='LINGUIST')correction='computation';
-    else if(occupation==='CHEMIST')correction='laboratory';
-  }else if(year<1200&&mathematician&&text==='希望这个实验能成功')correction='proof';
-  else if(year<1500&&text==='希望这次稿子别被退回来')correction='manuscript';
-  else if(year<500&&text==='希望第一本书能出版')correction='scholarship';
-  else if(officeExam&&text==='希望这次考试能中')correction='official';
-  else if(officeExam&&text==='希望能考个好名次让家里高兴')correction='childhoodReading';
-  else if(occupation==='DANCER'&&/练琴|嗓子|没写完的曲子|写出一首/.test(text))correction=age>=55*12?'danceLate':'dance';
-  else if(occupation==='SCULPTOR'&&text==='希望能画出心里那种颜色')correction='marble';
-  else if(id===ZHANG_QIAN_ID&&text==='想知道海的那边是什么')correction='overland';
-  return correction?{text:HISTORICAL_WISH_REPLACEMENTS[correction][0],kind:'famous',id:0}:wish;
-}
 
 function curatedTalents(talents) {
   return talents.map(([name,rank,fromAge]) => ({

@@ -2,7 +2,6 @@
 
 import { NAME_POOLS } from '../data/demographics.js';
 import { NL_EARLY, NL_HAN, NL_LOCAL, NL_TOK } from '../data/name-romanization.js';
-import { toHant } from '../i18n/index.js';
 
 export const NAME_LATIN=new Map();
 const NL_COMBO=(()=>{
@@ -53,9 +52,9 @@ export function registerLatinName(zh,key){
 }
 // players see people from their own country in their own script: kanji in Japanese, Hangul in Korean, Cyrillic in Russian
 const NAME_LOCAL_CACHE=new Map();
-export function localName(zh,lang){
+export function localName(zh,lang,convertHant=s=>s){
   const key=NAME_KEY.get(zh);if(!key)return null;
-  if(lang==='ja'&&/^(china|korea|japan)/.test(key)){const n=toHant(zh);return key==='japan'?n.replace(/阿(?!部)/g,'お').replace(/·/g,'・'):n;}
+  if(lang==='ja'&&/^(china|korea|japan)/.test(key)){const n=convertHant(zh);return key==='japan'?n.replace(/阿(?!部)/g,'お').replace(/·/g,'・'):n;}
   const own=NL_LOCAL[lang]?.[key];if(!own)return null;
   const id=lang+'|'+zh;if(NAME_LOCAL_CACHE.has(id))return NAME_LOCAL_CACHE.get(id);
   const look=(part,k)=>own[part]??(part.endsWith('娃')&&own[part.slice(0,-1)+'夫']?own[part.slice(0,-1)+'夫']+'а':null);
