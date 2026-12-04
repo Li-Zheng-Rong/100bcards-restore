@@ -735,12 +735,13 @@ function drawMini(L,item,now){
 // their gentle sway is a CSS animation on the finished picture. A pack is redrawn only when it first shows or changes size.
 const miniSeen=new WeakMap(),miniWatch='IntersectionObserver' in window?new IntersectionObserver(entries=>{for(const e of entries)miniSeen.set(e.target,e.isIntersecting);kickMini();}):null;
 export const miniCache=new Map();
-// Let touch/click processing run before optional thumbnail work. This is independent of the chest lock.
+// Let touch processing run before optional thumbnail work on mobile. This is independent of the chest lock.
 let miniInputUntil=0,miniInputTimer=0;
-for(const event of ['touchstart','touchend','pointerdown','pointerup'])document.addEventListener(event,()=>{miniInputUntil=performance.now()+160;},{capture:true,passive:true});
+if(mobileRender)for(const event of ['touchstart','touchend'])document.addEventListener(event,()=>{miniInputUntil=performance.now()+120;},{capture:true,passive:true});
 export function kickMini(){if(!miniPack.raf&&miniPack.items.size&&!document.hidden)miniPack.raf=requestAnimationFrame(miniLoop);}
 function miniLoop(now){
   miniPack.raf=0;let left=false,rendered=0,more=false;
+  const start=performance.now(),budget=mobileRender?6:12;
   for(const item of [...miniPack.items]){
     if(!item.canvas.isConnected){miniPack.items.delete(item);miniWatch?.unobserve(item.canvas);continue;}
     const c=item.canvas;
@@ -750,11 +751,11 @@ function miniLoop(now){
     const w=Math.round(c.clientWidth*2);
     if(item.drawnAt===w&&w)continue;
     if(c.offsetParent===null||!w){left=true;continue;}
-    if(performance.now()<miniInputUntil){clearTimeout(miniInputTimer);miniInputTimer=setTimeout(kickMini,Math.ceil(miniInputUntil-performance.now())+1);continue;}
     const kept=cacheGet(miniCache,item.key+'|'+item.phase+'|'+w);
     if(kept){if(c.width!==w){c.width=w;c.height=Math.round(c.clientHeight*2);}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(kept,0,0);item.fallback=false;}
+    else if(performance.now()<miniInputUntil){clearTimeout(miniInputTimer);miniInputTimer=setTimeout(kickMini,Math.ceil(miniInputUntil-performance.now())+1);continue;}
     else if(overlayBusy()){continue;}
-    else if(rendered>=(mobileRender?1:2)){more=true;continue;}
+    else if(rendered>0&&performance.now()-start>=budget){more=true;continue;}
     else{
       rendered++;
       const L=ensureOverlayGl();
