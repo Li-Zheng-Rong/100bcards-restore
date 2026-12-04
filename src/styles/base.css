@@ -12,7 +12,8 @@
 html{background:var(--bg);overflow-x:clip}
 body{margin:0;min-width:280px;min-height:100vh;min-height:100svh;color:var(--ivory);font-family:var(--sans);font-weight:400;
   background:radial-gradient(120% 70% at 50% -10%,#232253 0%,#12122b 38%,transparent 72%),radial-gradient(90% 50% at 50% 108%,#2a1638 0%,transparent 70%),var(--bg);
-  background-attachment:fixed;overflow-x:clip;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+  background-attachment:fixed;overflow-x:clip;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+input,textarea{user-select:text;-webkit-user-select:text}
 button{color:inherit;font:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 button:focus{outline:none}button:focus-visible{outline:1.5px solid var(--gold);outline-offset:3px}
 svg{width:18px;height:18px;flex:none;display:block}
