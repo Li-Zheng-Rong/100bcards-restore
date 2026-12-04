@@ -467,7 +467,7 @@ export function initPack3d(){
     pack3d.count=indexCount;
     pack3d.u=u;
     pack3d.tex=[gl.createTexture(),gl.createTexture(),earthTex];
-    pack3d.gl=gl;pack3d.canvas=canvas;pack3d.ok=true;
+    pack3d.gl=gl;pack3d.canvas=canvas;pack3d.ok=true;pack3d.sizeDirty=true;
     paintPackTextures();
     if(!canvas._recoverBound){canvas._recoverBound=true;canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pack3d.ok=false;showPackFallback();});canvas.addEventListener('webglcontextrestored',()=>{if(initPack3d()){hidePackFallback();wakePack();}});}
     return true;
@@ -516,12 +516,16 @@ function paintLabelSquare(square,back,key=pack3d.packKey){
 }
 export function showPackFallback(){const c=byId('pack3d');if(!pack3d.fallback){const img=document.createElement('img');img.className='pack-fallback';img.alt='';c.insertAdjacentElement('afterend',img);pack3d.fallback=img;}pack3d.canvas=c;pack3d.fallback.src=packThumb(pack3d.packKey);pack3d.fallback.hidden=false;c.style.visibility='hidden';}
 export function hidePackFallback(){if(pack3d.fallback){pack3d.fallback.remove();pack3d.fallback=null;}byId('pack3d').style.visibility='';}
-function sizePack3d(){
+function sizePack3d(force=false){
   if(!pack3d.ok)return;
-  const c=pack3d.canvas,dpr=Math.min(window.devicePixelRatio||1,2);
+  const c=pack3d.canvas;
+  if(!force&&!pack3d.sizeDirty&&c.width&&c.height)return;
+  pack3d.sizeDirty=false;
+  const dpr=Math.min(window.devicePixelRatio||1,2);
   const w=Math.round(c.clientWidth*dpr),h=Math.round(c.clientHeight*dpr);
   if(w&&h&&(c.width!==w||c.height!==h)){c.width=w;c.height=h;}
 }
+export function markPackLayoutDirty(){pack3d.sizeDirty=true;mouthRects=null;}
 function drawPack3d(now){
   const gl=pack3d.gl,u=pack3d.u,c=pack3d.canvas;
   sizePack3d();
@@ -556,22 +560,27 @@ function drawPack3d(now){
 /* light and motes pouring out of the torn mouth, drawn behind the pack */
 
 export let motes=[],moteLast=0,moteBurst=0;
+let mouthRects=null;
 function drawMouthLight(now){
-  const c=byId('ribbons'),ctx=c.getContext('2d'),dpr=Math.min(window.devicePixelRatio||1,2);
-  const w=Math.round(c.clientWidth*dpr),h=Math.round(c.clientHeight*dpr);
-  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,c.clientWidth,c.clientHeight);
+  const c=byId('ribbons'),ctx=c.getContext('2d');
+  if(!mouthRects||c.width<=1||c.height<=1){
+    const w=Math.max(1,Math.round(c.clientWidth)),h=Math.max(1,Math.round(c.clientHeight));
+    if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+    const box=c.getBoundingClientRect(),pr=pouch.getBoundingClientRect();
+    mouthRects={w,h,x:pr.x-box.x,y:pr.y-box.y,pw:pr.width,ph:pr.height};
+  }
+  const {w,h,x:px,y:py,pw,ph}=mouthRects;
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
   const dt=Math.min(.05,Math.max(0,(now-moteLast)/1000));moteLast=now;
-  if(motion.matches||(progress<=0&&!motes.length))return;
-  const box=c.getBoundingClientRect(),pr=pouch.getBoundingClientRect();
+  if(motion.matches||(progress<=0&&!motes.length)){mouthRects=null;return;}
   const colors=MOUTH_COLORS[glowTier()],burst=pack3d.flyStart?Math.min(1,(now-pack3d.flyStart)/420):0,eb=1-Math.pow(1-burst,3);
-  const x0=pr.x-box.x+pr.width*.04,x1=pr.x-box.x+pr.width*Math.max(.1,progress*.97),y=pr.y-box.y+pr.height*.135;
+  const x0=px+pw*.04,x1=px+pw*Math.max(.1,progress*.97),y=py+ph*.135;
   if(progress>0){
     const shine=Math.min(1,progress*3)*(1-burst*.5),rays=11,span=x1-x0;
     for(let i=0;i<rays;i++){
       const f=(i+.5)/rays,bx=x0+span*f,color=colors[i%colors.length];
       const angle=-Math.PI/2+(f-.5)*(.55+eb*1.5)+Math.sin(now*.0014+i*2.1)*.07;
-      const length=pr.height*(.3+.55*progress)*(1+.25*Math.sin(now*.003+i*1.7))+eb*innerHeight*.9;
+      const length=ph*(.3+.55*progress)*(1+.25*Math.sin(now*.003+i*1.7))+eb*innerHeight*.9;
       const dx=Math.cos(angle),dy=Math.sin(angle),near=span/rays*.6,far=near+length*(.07+eb*.05);
       const g=ctx.createLinearGradient(bx,y,bx+dx*length,y+dy*length);
       g.addColorStop(0,rgba(color,.62*shine));g.addColorStop(.35,rgba(color,.3*shine));g.addColorStop(1,rgba(color,0));

@@ -35,6 +35,7 @@ export function setTear(value){
   const p=progress;
   packWrap.classList.toggle('torn',p>0);
   packWrap.style.setProperty('--tear',(p*100).toFixed(3)+'%');
+  packWrap.style.setProperty('--tear-sx',(p*.833+.167).toFixed(3));
   const tier=glowTier();
   const glow=Math.min(tier>=2?1:.72,p*3.2);
   packWrap.dataset.tier=String(tier);

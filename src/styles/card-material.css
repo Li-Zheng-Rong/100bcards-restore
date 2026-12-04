@@ -4,8 +4,7 @@
 @keyframes spin-oval{from{transform:scaleY(1.55) rotate(0deg)}to{transform:scaleY(1.55) rotate(360deg)}}
 :root{--bg:#efeee9;--ivory:#221b25;--dim:#7b7384;--faint:#221b251f;--gold:#a7772f;--gold2:#8a5a1c;--holo:linear-gradient(110deg,#ff3d7f,#ff9f0a,#f5c400,#18c98f,#2f9bff,#a855f7,#ff3d7f)}
 html{background:var(--bg)}
-body{color:var(--ink);background:transparent;background-attachment:scroll}
-body:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--desk-tex,none),radial-gradient(130% 85% at 50% 0%,#ffffff 0%,#f5f4f0 42%,#e3e1da 100%)}
+body{color:var(--ink);background:var(--desk-tex,none),radial-gradient(130% 85% at 50% 0%,#ffffff 0%,#f5f4f0 42%,#e3e1da 100%);background-attachment:fixed}
 body:before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(#221b250b 1px,transparent 1px) 0 0/100% 36px,linear-gradient(90deg,#221b250b 1px,transparent 1px) 0 0/36px 100%;-webkit-mask:radial-gradient(ellipse at 50% 42%,#000 25%,transparent 88%);mask:radial-gradient(ellipse at 50% 42%,#000 25%,transparent 88%)}
 #sky,.halo,.orbit{display:none}
 .dim{position:fixed;inset:0;z-index:0;background:#0e0b18;opacity:0;pointer-events:none;transition:opacity .45s ease}
@@ -20,9 +19,7 @@ h1{color:var(--ink)}
 h1 .number{background:linear-gradient(100deg,#9a6a22,#d9a94e 40%,#b98432 62%,#8a5a1c);-webkit-background-clip:text;background-clip:text;color:transparent}
 .rule{color:#a7772f}
 .pack-shadow{background:#3a2a1a;opacity:.3;filter:blur(13px);height:18px;width:40%}
-#pack3d{filter:none}
-.pack-wrap:before{content:"";position:absolute;inset:-4% -10% -12% -10%;border-radius:18%;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 50% 56%,rgba(58,42,26,.22) 0%,rgba(58,42,26,.11) 46%,transparent 74%);transition:opacity .15s}
-.stage.swapping .pack-wrap:before,.stage.opening .pack-wrap:before{opacity:0}
+#pack3d{filter:drop-shadow(0 16px 14px #3a2a1a3d)}
 .hint{background:#fff;box-shadow:0 0 0 2px #a7772f,0 0 14px 5px #a7772f66}
 .hint:before{background:linear-gradient(90deg,transparent,#a7772f)}
 .mouth:after{mix-blend-mode:normal;opacity:.5}

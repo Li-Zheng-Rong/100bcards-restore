@@ -7,7 +7,7 @@ import { BASIC_PACK, cardSummary, isNamesakeCard, loadCollectedPerson, save, sto
 import { family } from '../core/wishes.js';
 import { LANG, toHant, trNode } from '../i18n/index.js';
 import { DOT_COLORS, cardCenter, ceremony, clearMouthFx, clearTransientFx, ctaRow, emit, endCeremony, fx, ring, setupTwinkles, sizeFx } from '../render/fx.js';
-import { hidePackFallback, initPack3d, kickMini, labelWarmTimer, mobileRender, pack3d, packLabels, paintPackTextures, showPackFallback, swap3d, wakePack } from '../render/pack3d.js';
+import { hidePackFallback, initPack3d, kickMini, labelWarmTimer, markPackLayoutDirty, mobileRender, pack3d, packLabels, paintPackTextures, showPackFallback, swap3d, wakePack } from '../render/pack3d.js';
 import { TAU, drawCardBack, paperTexture, portrait } from '../render/portraits.js';
 import { cancelChestFlights, chestBusy, clearTrophyText } from './level-chest.js';
 import { batchOpening, batchVisualFinished, opening, prepareNext, progress, revealQueue, revealTotal, setTear, waitForBatchCue } from './pack-opener.js';
@@ -636,7 +636,7 @@ requestAnimationFrame(()=>setTimeout(bootPack3d,0));
 document.documentElement.style.setProperty('--paper-tex',`url(${paperTexture(1)})`);
 document.documentElement.style.setProperty('--desk-tex',`url(${paperTexture(.55)})`);
 sizeFx();fx.hidden=true;
-addEventListener('resize',()=>{sizeFx();wakePack();});
+addEventListener('resize',()=>{sizeFx();markPackLayoutDirty();wakePack();});
 stage.addEventListener('pointerdown',wakePack,{capture:true});stage.addEventListener('pointerenter',wakePack);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wakePack();});
 packWrap.classList.toggle('has-interacted',save.guideSeen);

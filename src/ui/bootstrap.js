@@ -1,6 +1,7 @@
 // Touch/gesture guards, language switcher, about dialog, author note, and final UI startup.
 
 import { icon, motion, sfx } from '../audio/synth.js';
+import { ensureHistoricalPools } from '../core/packs.js';
 import { hadArchiveSave } from '../core/storage.js';
 import { LANG, LANGS, LANG_ICON, detectLang, setLang, tr } from '../i18n/index.js';
 import { invalidateOverlayTextures, kickMini, paintPackTextures, wakePack } from '../render/pack3d.js';
@@ -187,5 +188,5 @@ paintBinderSort();
 initAuthorNote();
 fitTitle();
 fitDock();
-window.requestIdleCallback?.(prepareCardBackArt);
+window.requestIdleCallback?.(()=>{ensureHistoricalPools();prepareCardBackArt();});
 }

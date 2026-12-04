@@ -75,8 +75,8 @@ h1 .number{background:linear-gradient(100deg,#b98e4c 0%,#f6e6bd 38%,#dcbd84 62%,
 .pack-wrap.gripped,.pack-wrap.torn{animation-play-state:paused}
 .pouch>span,.pouch>i{position:absolute;inset:0;display:block;pointer-events:none}
 .mouth{opacity:var(--shine)}
-.mouth:after{content:"";position:absolute;left:-10%;top:calc(13% - 30px);width:calc(var(--tear) + 20%);height:60px;border-radius:50%;
-  background:radial-gradient(closest-side,var(--glow2) 0%,var(--glow) 36%,transparent 100%);filter:blur(10px);mix-blend-mode:screen;opacity:.7}
+.mouth:after{content:"";position:absolute;left:-10%;top:calc(13% - 34px);width:120%;height:68px;border-radius:50%;transform-origin:0 50%;transform:scaleX(var(--tear-sx,.167));will-change:transform;
+  background:radial-gradient(closest-side,var(--glow2) 0%,var(--glow) 32%,transparent 100%);mix-blend-mode:screen;opacity:.7}
 .hint{position:absolute;z-index:6;left:5%;top:12%;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px #f6e6bdcc,0 0 22px 8px #dcbd8466;pointer-events:none;animation:hint 2.4s cubic-bezier(.5,0,.3,1) infinite}
 .hint:before{content:"";position:absolute;right:50%;top:50%;height:2px;width:54px;margin-top:-1px;background:linear-gradient(90deg,transparent,#f6e6bd);border-radius:2px;transform-origin:100% 50%;animation:hint-tail 2.4s cubic-bezier(.5,0,.3,1) infinite}
 @keyframes hint{0%{left:5%;opacity:0}12%{left:5%;opacity:1}70%{left:94%;opacity:1}84%,100%{left:94%;opacity:0}}
