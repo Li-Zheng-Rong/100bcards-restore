@@ -1,8 +1,11 @@
 /* ================= v3: white desk, printed-card material, tiered ceremonies ================= */
 @keyframes holo-slide{to{background-position:200% 0}}
+@keyframes spin-rot{to{transform:rotate(360deg)}}
+@keyframes spin-oval{from{transform:scaleY(1.55) rotate(0deg)}to{transform:scaleY(1.55) rotate(360deg)}}
 :root{--bg:#efeee9;--ivory:#221b25;--dim:#7b7384;--faint:#221b251f;--gold:#a7772f;--gold2:#8a5a1c;--holo:linear-gradient(110deg,#ff3d7f,#ff9f0a,#f5c400,#18c98f,#2f9bff,#a855f7,#ff3d7f)}
 html{background:var(--bg)}
-body{color:var(--ink);background:var(--desk-tex,none),radial-gradient(130% 85% at 50% 0%,#ffffff 0%,#f5f4f0 42%,#e3e1da 100%);background-attachment:fixed}
+body{color:var(--ink);background:transparent;background-attachment:scroll}
+body:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--desk-tex,none),radial-gradient(130% 85% at 50% 0%,#ffffff 0%,#f5f4f0 42%,#e3e1da 100%)}
 body:before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(#221b250b 1px,transparent 1px) 0 0/100% 36px,linear-gradient(90deg,#221b250b 1px,transparent 1px) 0 0/36px 100%;-webkit-mask:radial-gradient(ellipse at 50% 42%,#000 25%,transparent 88%);mask:radial-gradient(ellipse at 50% 42%,#000 25%,transparent 88%)}
 #sky,.halo,.orbit{display:none}
 .dim{position:fixed;inset:0;z-index:0;background:#0e0b18;opacity:0;pointer-events:none;transition:opacity .45s ease}
@@ -17,7 +20,9 @@ h1{color:var(--ink)}
 h1 .number{background:linear-gradient(100deg,#9a6a22,#d9a94e 40%,#b98432 62%,#8a5a1c);-webkit-background-clip:text;background-clip:text;color:transparent}
 .rule{color:#a7772f}
 .pack-shadow{background:#3a2a1a;opacity:.3;filter:blur(13px);height:18px;width:40%}
-#pack3d{filter:drop-shadow(0 16px 14px #3a2a1a3d)}
+#pack3d{filter:none}
+.pack-wrap:before{content:"";position:absolute;inset:-4% -10% -12% -10%;border-radius:18%;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 50% 56%,rgba(58,42,26,.22) 0%,rgba(58,42,26,.11) 46%,transparent 74%);transition:opacity .15s}
+.stage.swapping .pack-wrap:before,.stage.opening .pack-wrap:before{opacity:0}
 .hint{background:#fff;box-shadow:0 0 0 2px #a7772f,0 0 14px 5px #a7772f66}
 .hint:before{background:linear-gradient(90deg,transparent,#a7772f)}
 .mouth:after{mix-blend-mode:normal;opacity:.5}
@@ -61,7 +66,7 @@ dialog::backdrop{background:#1a141f73}
 .life-span.UR,.ability-tag.UR,.name-row .card-grade.UR{position:relative}
 .ability-tag.UR{overflow:visible}.ability-tag.UR b{border-radius:4px 0 0 4px}
 .life-span.UR:before,.radar-label.UR:before,.ability-tag.UR:before,.name-row .card-grade.UR:before{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:40cqi;height:40cqi;margin:-20cqi;border-radius:50%;pointer-events:none;
-  background:conic-gradient(from var(--spin),#ff3d7f,#ffb300,#22d39a,#2f9bff,#a855f7,#ff3d7f);filter:blur(4cqi);opacity:.62;animation:spin 5s linear infinite;-webkit-mask:radial-gradient(circle,#000 15%,transparent 66%);mask:radial-gradient(circle,#000 15%,transparent 66%)}
+  background:conic-gradient(#ff3d7f,#ffb300,#22d39a,#2f9bff,#a855f7,#ff3d7f);filter:blur(4cqi);opacity:.62;animation:spin-rot 5s linear infinite;will-change:transform;-webkit-mask:radial-gradient(circle,#000 15%,transparent 66%);mask:radial-gradient(circle,#000 15%,transparent 66%)}
 
 /* ---- printed card stock ---- */
 .rarity-frame{--stock:#d8cfbd;--stock2:#b9ae98;--foil:none;--slab:linear-gradient(160deg,#e4dccb,#cfc5b0);--edge:#f7f4ee;--edge2:#d6d0c4}
@@ -78,7 +83,7 @@ dialog::backdrop{background:#1a141f73}
 /* linen emboss + paper fibre over the whole face */
 .card-inner{box-shadow:inset 0 0 0 1px #ffffff40,inset 1px 1.5px 0 #ffffff8c,inset -1px -1.5px 1px #00000047}
 .card-inner:before{box-shadow:none;
-  background:var(--paper-tex,none),repeating-linear-gradient(0deg,#00000009 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#00000009 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+  background:var(--paper-tex,none),repeating-linear-gradient(0deg,#00000009 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#00000009 0 1px,transparent 1px 3px)}
 .card-inner:after{background:linear-gradient(112deg,transparent 32%,#ffffff40 44%,#ffffff10 50%,transparent 57%) no-repeat;background-size:280% 100%;background-position:var(--mx) 0}
 .card.SSR .card-inner:after,.card.UR .card-inner:after{background:linear-gradient(112deg,transparent 32%,#ffffff59 44%,#ffffff14 50%,transparent 57%) no-repeat,repeating-linear-gradient(58deg,#ffffff00 0 3px,#ffffff17 3px 4px,#ffffff00 4px 7px);background-size:280% 100%,auto;background-position:var(--mx) 0,0 0;mix-blend-mode:normal}
 .portrait{flex:0 0 49cqi;margin:4cqi 4cqi 0;border-radius:2.4cqi;background:#2a2740;box-shadow:0 0 0 .7cqi #1c161f,0 0 0 1.25cqi #ffffff8c,0 1cqi 1.6cqi #00000059}
@@ -92,7 +97,7 @@ dialog::backdrop{background:#1a141f73}
 
 /* ---- binder as small printed cards ---- */
 .binder-card{border-radius:11px;background:var(--slab);box-shadow:0 2px 0 #f6f3ec,0 3px 0 #c9c3b6,0 14px 18px -10px #2a1c1070,inset 0 0 0 1px #ffffff40,inset 1px 1.5px 0 #ffffff80;padding-bottom:6px}
-.binder-card:before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:var(--paper-tex,none),repeating-linear-gradient(0deg,#00000009 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#00000009 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+.binder-card:before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:var(--paper-tex,none),repeating-linear-gradient(0deg,#00000009 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#00000009 0 1px,transparent 1px 3px)}
 .binder-open{border-radius:11px}
 .thumb{margin:6px 6px 0;border-radius:5px;box-shadow:0 0 0 1.5px #1c161f,0 0 0 2.5px #ffffff8c}
 .binder-meta{margin:6px 6px 0;padding:8px 38px 8px 9px;border-radius:5px;background:linear-gradient(180deg,#fbf6ea,#f1e7d3);box-shadow:0 0 0 1.5px #1c161f,0 0 0 2.5px #ffffff8c}
@@ -122,8 +127,8 @@ dialog::backdrop{background:#1a141f73}
 @keyframes rays-keep{0%{opacity:0}40%{opacity:.85}100%{opacity:.42}}
 .aura{opacity:0;transition:opacity .5s}
 .card-stage.lit.R .aura{opacity:.3}.card-stage.lit.SR .aura{opacity:.45}.card-stage.lit.SSR .aura,.card-stage.lit.UR .aura{opacity:.62;animation:aura 3.6s ease-in-out infinite}
-.card-stage.UR .aura{background:conic-gradient(from var(--spin),#ff3d7f,#ffb300,#22d39a,#2f9bff,#a855f7,#ff3d7f);border-radius:50%;inset:-4% -18%}
-.card-stage.lit.UR .aura{animation:spin 6s linear infinite}
+.card-stage.UR .aura{background:conic-gradient(#ff3d7f,#ffb300,#22d39a,#2f9bff,#a855f7,#ff3d7f);border-radius:50%;inset:auto;left:-18%;top:50%;width:136%;aspect-ratio:1;margin-top:-68%;will-change:transform}
+.card-stage.lit.UR .aura{animation:spin-oval 6s linear infinite}
 .pillar{position:absolute;left:50%;top:-70vh;bottom:-30vh;width:78%;margin-left:-39%;z-index:-1;pointer-events:none;opacity:0;filter:blur(7px);
   background:linear-gradient(90deg,transparent,var(--glow) 28%,#fff 50%,var(--glow) 72%,transparent)}
 .card-stage.charge .pillar{animation:pillar 1.5s ease-in both}

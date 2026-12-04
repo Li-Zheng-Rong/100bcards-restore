@@ -125,6 +125,22 @@ export function commitImportedSave(data){
 export let save=load();
 export const isNamesakeCard=key=>Object.hasOwn(save.nameOverrides,key);
 export const loadCollectedPerson=key=>{const person=applyWish(loadPerson(key),save.cardWishes[key]),name=save.nameOverrides?.[key];return name?{...person,name}:person;};
+const SUMMARY_ERAS=[-1000,500,1500,1900];
+const cardSummaryCache=new Map();
+export function cardSummary(key){
+  let m=cardSummaryCache.get(key);
+  if(!m){
+    try{
+      const p=loadPerson(key),scores=p.attributes.map(a=>a.score);
+      let era=0;for(const y of SUMMARY_ERAS)if(p.birth>=y)era++;
+      m={tier:p.tier,values:[...scores,p.life??-1],place:p.place,birth:p.birth,era,life:p.life,age:p.age,role:p.role,hist:!!p.historical,attr:p.attributes.map(a=>a.tier),low:Math.min(...scores),tags:p.tags.map(t=>[t.i,t.tier])};
+    }catch{
+      m={tier:0,values:[0,0,0,0,0,0,-1],place:'',birth:0,era:2,life:0,age:999,role:'',hist:false,attr:[0,0,0,0,0,0],low:0,tags:[]};
+    }
+    cardSummaryCache.set(key,m);
+  }
+  return m;
+}
 export function storeSave(){
   try{localStorage.setItem(STORE,JSON.stringify(save));storageIssue=false;}
   catch{storageIssue=true;}

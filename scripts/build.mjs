@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,15 +25,16 @@ function buildInlineCss() {
     let css = fs.readFileSync(filePath, 'utf8');
     css = css.replace(/url\((['"]?)(\.\.\/assets\/fonts\/[^)'"]+)\1\)/g, (_, _q, relFont) => {
       const fontPath = path.resolve(path.dirname(filePath), relFont);
+      const mime = fontPath.endsWith('.woff2') ? 'font/woff2' : 'font/woff';
       const b64 = fs.readFileSync(fontPath).toString('base64');
-      return `url(data:font/woff;base64,${b64})`;
+      return `url(data:${mime};base64,${b64})`;
     });
     cssParts.push(css);
   }
   return cssParts.join('\n');
 }
 
-// Explicit evaluation order matching the original module dependency graph.
+// Explicit evaluation order matching the core module dependency graph (locales are gzipped separately on demand).
 const BUNDLE_ORDER = [
   'src/utils/dom.js',
   'src/data/name-romanization.js',
@@ -51,23 +53,6 @@ const BUNDLE_ORDER = [
   'src/core/geography.js',
   'src/core/packs.js',
   'src/core/storage.js',
-  'src/i18n/locales/en.js',
-  'src/i18n/locales/zh-Hant.js',
-  'src/i18n/locales/ja.js',
-  'src/i18n/locales/ko.js',
-  'src/i18n/locales/es.js',
-  'src/i18n/locales/pt.js',
-  'src/i18n/locales/fr.js',
-  'src/i18n/locales/de.js',
-  'src/i18n/locales/it.js',
-  'src/i18n/locales/ru.js',
-  'src/i18n/locales/ar.js',
-  'src/i18n/locales/hi.js',
-  'src/i18n/locales/id.js',
-  'src/i18n/locales/tr.js',
-  'src/i18n/locales/vi.js',
-  'src/i18n/locales/th.js',
-  'src/i18n/locales/patches.js',
   'src/i18n/index.js',
   'src/render/portraits.js',
   'src/render/pack3d.js',
@@ -85,43 +70,55 @@ const BUNDLE_ORDER = [
   'src/main.js',
 ];
 
-const LOCALE_ALIAS = {
-  ja: 'registerJa', ko: 'registerKo', es: 'registerEs', pt: 'registerPt',
-  fr: 'registerFr', de: 'registerDe', it: 'registerIt', ru: 'registerRu',
-  ar: 'registerAr', hi: 'registerHi', id: 'registerId', tr: 'registerTr',
-  vi: 'registerVi', th: 'registerTh',
-};
+const LOCALE_FILES = [
+  ['en', 'src/i18n/locales/en.js'],
+  ['zh-Hant', 'src/i18n/locales/zh-Hant.js'],
+  ['ja', 'src/i18n/locales/ja.js'],
+  ['ko', 'src/i18n/locales/ko.js'],
+  ['es', 'src/i18n/locales/es.js'],
+  ['pt', 'src/i18n/locales/pt.js'],
+  ['fr', 'src/i18n/locales/fr.js'],
+  ['de', 'src/i18n/locales/de.js'],
+  ['it', 'src/i18n/locales/it.js'],
+  ['ru', 'src/i18n/locales/ru.js'],
+  ['ar', 'src/i18n/locales/ar.js'],
+  ['hi', 'src/i18n/locales/hi.js'],
+  ['id', 'src/i18n/locales/id.js'],
+  ['tr', 'src/i18n/locales/tr.js'],
+  ['vi', 'src/i18n/locales/vi.js'],
+  ['th', 'src/i18n/locales/th.js'],
+  ['_patches', 'src/i18n/locales/patches.js'],
+];
 
 function stripEsmSyntax(rel, code) {
-  let out = code
+  const out = code
     .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];\s*$/gm, '')
     .replace(/^import\s+['"][^'"]+['"];\s*$/gm, '')
     .replace(/^export\s+(?=(?:async\s+)?function|const|let|var|class)/gm, '');
-
-  const m = rel.match(/^src\/i18n\/locales\/([a-z-]+)\.js$/);
-  if (m && LOCALE_ALIAS[m[1]]) {
-    out = out.replace(/function\s+registerLocale\s*\(/, `function ${LOCALE_ALIAS[m[1]]}(`);
-  }
   return `// === ${rel} ===\n${out.trim()}`;
+}
+
+function gzipBase64(text) {
+  return zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }).toString('base64');
 }
 
 function buildStandaloneHtml() {
   const template = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const css = buildInlineCss();
   const jsParts = BUNDLE_ORDER.map((rel) => stripEsmSyntax(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8')));
-  const localeBridge = `
-globalThis.__STANDALONE_LOCALES__ = {
-  en: registerEn, 'zh-Hant': registerZhHant,
-  ja: registerJa, ko: registerKo, es: registerEs, pt: registerPt,
-  fr: registerFr, de: registerDe, it: registerIt, ru: registerRu,
-  ar: registerAr, hi: registerHi, id: registerId, tr: registerTr,
-  vi: registerVi, th: registerTh,
-};
-globalThis.__STANDALONE_PATCHES__ = applyLocalePatches;`;
-  // Insert bridge right after patches.js and before src/i18n/index.js
-  const i18nIdx = BUNDLE_ORDER.indexOf('src/i18n/index.js');
-  jsParts.splice(i18nIdx, 0, localeBridge);
-  const bundledJs = `(async () => {\n'use strict';\n${jsParts.join('\n\n')}\n})();`;
+  const coreJs = `(async () => {\n'use strict';\n${jsParts.join('\n\n')}\n})();`;
+  const coreGz = gzipBase64(coreJs);
+  const localeGz = {};
+  for (const [key, rel] of LOCALE_FILES) {
+    localeGz[key] = gzipBase64(stripEsmSyntax(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8')));
+  }
+  const bootstrap = `globalThis.__STANDALONE_GZ__=${JSON.stringify(localeGz)};
+(async()=>{
+  const b=atob("${coreGz}"),a=new Uint8Array(b.length);
+  for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);
+  const code=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  (new Function(code))();
+})();`;
 
   return template
     .replace(
@@ -130,7 +127,7 @@ globalThis.__STANDALONE_PATCHES__ = applyLocalePatches;`;
     )
     .replace(
       /<script\s+type="module"\s+src="\.\/src\/main\.js"\s*><\/script>/,
-      () => `<script>\n${bundledJs}\n</script>`
+      () => `<script>\n${bootstrap}\n</script>`
     );
 }
 

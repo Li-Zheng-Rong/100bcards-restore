@@ -41,20 +41,29 @@ function paintEarth(){
   ctx.save();ctx.filter='blur(3px)';ctx.drawImage(clouds,0,0);ctx.restore();
   return earthCanvas=c;
 }
+let earthPixels=null,globeScratch=null;
 export function drawGlobe2D(ctx,cx,cy,R,spin=1.9){
-  const src=paintEarth().getContext('2d').getImageData(0,0,1024,512).data,size=Math.ceil(R*2),img=ctx.createImageData(size,size);
-  const L=[-.5,-.62,.6],ct=Math.cos(.41),st=Math.sin(.41),ca=Math.cos(spin),sa=Math.sin(spin);
-  for(let py=0;py<size;py++)for(let px=0;px<size;px++){
-    const x=(px+.5-R)/R,y=-(py+.5-R)/R,r2=x*x+y*y;
-    if(r2>1)continue;
-    const z=Math.sqrt(1-r2),tx=x*ct-y*st,ty=x*st+y*ct,qx=tx*ca+z*sa,qz=-tx*sa+z*ca;
-    const u=((Math.atan2(qx,qz)/TAU+.5)*1024|0)&1023,v=Math.min(511,(.5-Math.asin(ty)/Math.PI)*512|0),k=(v*1024+u)*4,o=(py*size+px)*4;
-    const day=.3+.85*Math.max(0,Math.min(1,(x*L[0]-y*L[1]+z*L[2]+.25)/.8)),rim=Math.pow(1-z,2.4)*.7;
-    img.data[o]=Math.min(255,src[k]*day*(1-rim)+128*rim);img.data[o+1]=Math.min(255,src[k+1]*day*(1-rim)+190*rim);img.data[o+2]=Math.min(255,src[k+2]*day*(1-rim)+255*rim);
-    img.data[o+3]=255*Math.min(1,(1-Math.sqrt(r2))*R);
+  if(!earthPixels)earthPixels=paintEarth().getContext('2d').getImageData(0,0,1024,512).data;
+  const src=earthPixels,size=Math.ceil(R*2);
+  if(!globeScratch)globeScratch=document.createElement('canvas');
+  if(globeScratch.width!==size||globeScratch.height!==size){globeScratch.width=globeScratch.height=size;}
+  const tctx=globeScratch.getContext('2d'),img=tctx.createImageData(size,size),data=img.data;
+  const invR=1/R,ct=Math.cos(.41),st=Math.sin(.41),ca=Math.cos(spin),sa=Math.sin(spin);
+  for(let py=0;py<size;py++){
+    const y=-(py+.5-R)*invR,yy=y*y;
+    if(yy>1)continue;
+    for(let px=0;px<size;px++){
+      const x=(px+.5-R)*invR,r2=x*x+yy;
+      if(r2>1)continue;
+      const z=Math.sqrt(1-r2),tx=x*ct-y*st,ty=x*st+y*ct,qx=tx*ca+z*sa,qz=-tx*sa+z*ca;
+      const u=((Math.atan2(qx,qz)/TAU+.5)*1024|0)&1023,v=Math.min(511,(.5-Math.asin(ty)/Math.PI)*512|0),k=(v*1024+u)*4,o=(py*size+px)*4;
+      const day=.3+.85*Math.max(0,Math.min(1,(-x*.5+y*.62+z*.6+.25)/.8)),rim=Math.pow(1-z,2.4)*.7,dr=day*(1-rim);
+      data[o]=Math.min(255,src[k]*dr+128*rim);data[o+1]=Math.min(255,src[k+1]*dr+190*rim);data[o+2]=Math.min(255,src[k+2]*dr+255*rim);
+      data[o+3]=255*Math.min(1,(1-Math.sqrt(r2))*R);
+    }
   }
-  const tmp=document.createElement('canvas');tmp.width=tmp.height=size;tmp.getContext('2d').putImageData(img,0,0);
-  ctx.drawImage(tmp,cx-R,cy-R);
+  tctx.putImageData(img,0,0);
+  ctx.drawImage(globeScratch,cx-R,cy-R);
 }
 
 export function paintSpace(ctx,w,h,seed,kind='base'){

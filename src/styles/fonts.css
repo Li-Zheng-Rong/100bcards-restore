@@ -92,5 +92,5 @@ Noto Sans CJK font subset — Copyright 2010-2012, Google Corporation.
  OTHER DEALINGS IN THE FONT SOFTWARE.
 */
 
-@font-face{font-family:Archive;font-style:normal;font-weight:400;font-display:swap;src:url(../assets/fonts/archive-regular.woff) format('woff')}
-@font-face{font-family:Archive;font-style:normal;font-weight:750;font-display:swap;src:url(../assets/fonts/archive-bold.woff) format('woff')}
+@font-face{font-family:Archive;font-style:normal;font-weight:400;font-display:swap;src:url(../assets/fonts/archive-regular.woff2) format('woff2')}
+@font-face{font-family:Archive;font-style:normal;font-weight:750;font-display:swap;src:url(../assets/fonts/archive-bold.woff2) format('woff2')}

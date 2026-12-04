@@ -1,7 +1,7 @@
 // Pack definitions, historical tier pools, drama scoring, reserves, and card drawing.
 
 import { BIRTH_GROUP_WEIGHTS, acceptsBirthDate, birthGroup, rollBirthGroup } from './geography.js';
-import { ABILITIES, ATTRIBUTES, DRAW_WEIGHT, GIFT_BLOCKS, GIFT_MULT, GIFT_OFFSET, HISTORICAL_BONUS, HISTORICAL_FAME_ORDER, HISTORICAL_ROWS, RARITIES, TOTAL, TOTAL_BIG, careerTalent, clamp, drawPerson, drawSnapshot, giftSlotAt, historicalAgeBoundaries, historicalById, identityOf, lifespanSurvival, loadPerson, personKey, pick, retiredHistoricalIds, snapshot, validKey, weighted } from './population.js';
+import { ABILITIES, ATTRIBUTES, DRAW_WEIGHT, GIFT_BLOCKS, GIFT_MULT, GIFT_OFFSET, HISTORICAL_BONUS, HISTORICAL_FAME_ORDER, HISTORICAL_ROWS, RARITIES, TOTAL, TOTAL_BIG, careerTalent, clamp, drawPerson, drawSnapshot, giftSlotAt, historicalAgeBoundaries, historicalById, identityOf, lifespanSurvival, loadPerson, mulAddMod, personKey, pick, retiredHistoricalIds, snapshot, validKey, weighted } from './population.js';
 import { RECENT_WISH_LIMIT, availableWish } from './wishes.js';
 import { TRAITS } from '../data/abilities.js';
 import { DRAMA_RESERVE_LEVELS, DRAMA_WINDOWS, LONGEVITY_IDS, REGIONAL_RESERVES, SCORE_HISTOGRAM } from '../data/demographics.js';
@@ -120,13 +120,13 @@ export function rollCardTier(weights=BASE_CARD_WEIGHTS,rng=Math.random){
   return weighted(weights.map((weight,tier)=>[weight,tier]),rng);
 }
 function inverseRankMultiplier(value){
-  let coefficient=0n,nextCoefficient=1n,divisor=TOTAL_BIG,nextDivisor=value;
+  let coefficient=0n,nextCoefficient=1n,divisor=TOTAL_BIG,nextDivisor=BigInt(value);
   while(nextDivisor){
     const quotient=divisor/nextDivisor;
     [divisor,nextDivisor]=[nextDivisor,divisor-quotient*nextDivisor];
     [coefficient,nextCoefficient]=[nextCoefficient,coefficient-quotient*nextCoefficient];
   }
-  return (coefficient+TOTAL_BIG)%TOTAL_BIG;
+  return Number((coefficient+TOTAL_BIG)%TOTAL_BIG);
 }
 const RANK_SOURCES=ABILITIES.concat(ATTRIBUTES).map(entry=>({
   offset:entry.offset,inverse:inverseRankMultiplier(entry.multiplier),
@@ -220,12 +220,12 @@ function drawTierId(tier){
   const source=pick(Math.random()<.64?INNATE_RANK_SOURCES:RANK_SOURCES,Math.random);
   const minimum=RARITIES[tier+1]?.threshold??0;
   const rank=minimum+1+Math.floor(Math.random()*(RARITIES[tier].threshold-minimum));
-  const rankIndex=(BigInt(rank-1)-source.offset+TOTAL_BIG)%TOTAL_BIG;
-  return Number(rankIndex*source.inverse%TOTAL_BIG)+1;
+  const rankIndex=(rank-1-source.offset+TOTAL)%TOTAL;
+  return mulAddMod(source.inverse,rankIndex,0)+1;
 }
 // SR and above come from the gifted blocks: hundreds of thousands of SSR, tens of millions of SR, each a fixed person.
 const GIFT_INVERSE=inverseRankMultiplier(GIFT_MULT);
-export const giftId=slot=>Number(((BigInt(slot)-GIFT_OFFSET+TOTAL_BIG)%TOTAL_BIG)*GIFT_INVERSE%TOTAL_BIG)+1;
+export const giftId=slot=>mulAddMod(GIFT_INVERSE,(slot-GIFT_OFFSET+TOTAL)%TOTAL,0)+1;
 function drawGifted(tier,group,owned){
   const block=GIFT_BLOCKS.find(([t])=>t===tier);if(!block)return null;
   const id=giftId(giftSlotAt(tier,Math.random()));

@@ -2,8 +2,8 @@
 
 import { sfx } from '../audio/synth.js';
 import { packCards, packKind } from '../core/packs.js';
-import { ATTRIBUTES, loadPerson, number } from '../core/population.js';
-import { save, storeSave } from '../core/storage.js';
+import { ATTRIBUTES, number } from '../core/population.js';
+import { cardSummary, save, storeSave } from '../core/storage.js';
 import { places } from '../core/wishes.js';
 import { resultSource, screen, show } from './interface.js';
 import { chargeItem, chestBusy, flushTrophyExp, gainExp, levelShown, markTrophyUpgradePending } from './level-chest.js';
@@ -68,25 +68,28 @@ const TROPHY_TRACKS=[
   {id:'total',name:'奖杯',goal:n=>`获得 ${n} 个奖杯`,steps:[[20,TW],[50,TB],[90,TP],[140,TO],[190,TX]],value:s=>s.total},
 ];
 const stepGoal=(track,k)=>track.steps[k][0],stepGrade=(track,k)=>k<0?-1:track.steps[k][1];
-const trophyMemo=new Map();
+let trophyAcc=null;
+function resetTrophyAcc(){
+  return {keysRef:save.keys,count:0,tiers:[0,0,0,0,0],attr:[0,0,0,0,0,0],famous:0,old:0,now:0,elders:0,century:0,babies:0,gifted:0,genius:0,peak:0,hex:0,places:new Map(),placeMax:0,roles:new Set(),talents:new Set(),eras:[0,0,0,0,0]};
+}
 function trophyStats(){
-  const s={tiers:[0,0,0,0,0],attr:[0,0,0,0,0,0],famous:0,old:0,now:0,elders:0,century:0,babies:0,gifted:0,genius:0,peak:0,hex:0,total:0};
-  const places=new Map(),roles=new Set(),talents=new Set(),eras=[0,0,0,0,0];
-  for(const key of save.keys){
-    let m=trophyMemo.get(key);
-    if(!m){
-      try{const p=loadPerson(key);m={tier:p.tier,place:p.place,birth:p.birth,era:TROPHY_ERAS.filter(y=>p.birth>=y).length,life:p.life,age:p.age,role:p.role,hist:!!p.historical,attr:p.attributes.map(a=>a.tier),low:Math.min(...p.attributes.map(a=>a.score)),tags:p.tags.map(t=>[t.i,t.tier])};}
-      catch{m={tier:0,place:'',birth:0,era:2,life:0,age:999,role:'',hist:false,attr:[0,0,0,0,0,0],low:0,tags:[]};}
-      trophyMemo.set(key,m);
-    }
-    s.tiers[m.tier]++;places.set(m.place,(places.get(m.place)??0)+1);eras[m.era]++;roles.add(m.role);
-    if(m.hist)s.famous++;if(m.birth<-5000)s.old++;if(m.birth>=1950)s.now++;
-    if(m.life>=960)s.elders++;if(m.life>=1200)s.century++;if(m.age<12)s.babies++;
-    m.attr.forEach((t,i)=>{if(t>=1)s.attr[i]++;});if(m.attr.some(t=>t>=3))s.peak++;if(m.low>=60)s.hex++;
-    if(m.tags.length>=3)s.gifted++;for(const [i,t] of m.tags){talents.add(i);if(t>=3)s.genius++;}
+  if(!trophyAcc||trophyAcc.keysRef!==save.keys||trophyAcc.count>save.keys.length)trophyAcc=resetTrophyAcc();
+  const a=trophyAcc,keys=save.keys;
+  for(let k=a.count;k<keys.length;k++){
+    const m=cardSummary(keys[k]);
+    a.tiers[m.tier]++;
+    const pc=(a.places.get(m.place)??0)+1;a.places.set(m.place,pc);if(pc>a.placeMax)a.placeMax=pc;
+    a.eras[m.era]++;a.roles.add(m.role);
+    if(m.hist)a.famous++;if(m.birth<-5000)a.old++;if(m.birth>=1950)a.now++;
+    if(m.life>=960)a.elders++;if(m.life>=1200)a.century++;if(m.age<12)a.babies++;
+    let peak=false;
+    for(let i=0;i<m.attr.length;i++){const t=m.attr[i];if(t>=1)a.attr[i]++;if(t>=3)peak=true;}
+    if(peak)a.peak++;if(m.low>=60)a.hex++;
+    if(m.tags.length>=3)a.gifted++;
+    for(const [i,t] of m.tags){a.talents.add(i);if(t>=3)a.genius++;}
   }
-  s.places=places.size;s.placeMax=Math.max(0,...places.values());s.eraMin=Math.min(...eras);s.roles=roles.size;s.talents=talents.size;
-  return s;
+  a.count=keys.length;
+  return {tiers:a.tiers,attr:a.attr,famous:a.famous,old:a.old,now:a.now,elders:a.elders,century:a.century,babies:a.babies,gifted:a.gifted,genius:a.genius,peak:a.peak,hex:a.hex,total:0,places:a.places.size,placeMax:a.placeMax,eraMin:Math.min(...a.eras),roles:a.roles.size,talents:a.talents.size};
 }
 function trophyStates(){
   const stats=trophyStats(),state=track=>{

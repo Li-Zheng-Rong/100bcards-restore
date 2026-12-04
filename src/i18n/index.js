@@ -25,9 +25,22 @@ const LOCALE_LOADERS = {
   vi: () => import('./locales/vi.js').then(m => m.registerLocale),
   th: () => import('./locales/th.js').then(m => m.registerLocale),
 };
+const standaloneCache = new Map();
+async function loadStandaloneGz(key, exportName) {
+  if (standaloneCache.has(key)) return standaloneCache.get(key);
+  const b64 = globalThis.__STANDALONE_GZ__?.[key];
+  if (!b64) return null;
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const code = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const fn = (new Function(`${code}\nreturn ${exportName};`))();
+  standaloneCache.set(key, fn);
+  return fn;
+}
 let patchesLoader = null;
 async function getPatchesFn() {
   if (globalThis.__STANDALONE_PATCHES__) return globalThis.__STANDALONE_PATCHES__;
+  if (globalThis.__STANDALONE_GZ__?._patches) return loadStandaloneGz('_patches', 'applyLocalePatches');
   patchesLoader ??= import('./locales/patches.js').then(m => m.applyLocalePatches);
   return patchesLoader;
 }
@@ -36,7 +49,9 @@ async function loadSingleLocale(code) {
   if (code === 'zh' || I18N[code]?.ready) return;
   if (localeInFlight.has(code)) return localeInFlight.get(code);
   const task = (async () => {
-    const standalone = globalThis.__STANDALONE_LOCALES__?.[code];
+    const exportName = code === 'en' ? 'registerEn' : code === 'zh-Hant' ? 'registerZhHant' : 'registerLocale';
+    const standalone = globalThis.__STANDALONE_LOCALES__?.[code] ||
+      (globalThis.__STANDALONE_GZ__?.[code] ? await loadStandaloneGz(code, exportName) : null);
     const register = standalone || (LOCALE_LOADERS[code] ? await LOCALE_LOADERS[code]() : null);
     if (!register) return;
     register(I18N, i18nWishes);

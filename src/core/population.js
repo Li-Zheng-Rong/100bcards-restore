@@ -10,6 +10,16 @@ import { BUFFETT_ID, HISTORICAL_EDITORIAL_TALENTS, HISTORICAL_PROFILES, HISTORIC
 
 export const TOTAL = 100_000_000_000;
 export const TOTAL_BIG = BigInt(TOTAL);
+const MOD_B = 32768, MOD_B2 = 1073741824;
+export function mulAddMod(a, b, off) {
+  const b2 = Math.floor(b / MOD_B2);
+  const rem = b - b2 * MOD_B2;
+  const b1 = rem >>> 15;
+  const b0 = rem & 32767;
+  let t = (a * b2) % TOTAL;
+  t = (t * MOD_B + a * b1) % TOTAL;
+  return (t * MOD_B + a * b0 + off) % TOTAL;
+}
 export const number = n => n.toLocaleString('zh-CN');
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const randomFor = (id, salt = 0) => {
@@ -119,19 +129,18 @@ export const ATTRIBUTES=['体质','智力','幸福','名气','相貌','运气'].
   const rng=randomFor(18769+i*821,0x6b55193d);
   let multiplier=2*Math.floor(rng()*(TOTAL/2))+1;
   if(multiplier%5===0)multiplier+=2;
-  return {name,multiplier:BigInt(multiplier),offset:BigInt(Math.floor(rng()*TOTAL))};
+  return {name,multiplier,offset:Math.floor(rng()*TOTAL)};
 });
-const naturalRankAt=(attribute,index)=>Number((attribute.multiplier*index+attribute.offset)%TOTAL_BIG)+1;
 /* Gifted people: fixed blocks of the population are born SR, SSR or (rarely) UR. A gifted person keeps every natural rank
    except a few standout ones, which is what lifts the whole card into that rarity. Who is gifted, and how, is fixed by the id. */
-export const GIFT_MULT=2654435761n,GIFT_OFFSET=7919n;
+export const GIFT_MULT=2654435761,GIFT_OFFSET=7919;
 // tier, first slot, count. The last block puts back the UR places famous people gave up when their rarity came to follow merit.
 export const GIFT_BLOCKS=[[4,0,2000],[3,2000,300000],[2,302000,20000000],[1,20302000,200000000],[4,220302000,1892]];
 // a slot of the given tier, u in [0,1) spread over every block of that tier
 export function giftSlotAt(tier,u){const blocks=GIFT_BLOCKS.filter(([t])=>t===tier),total=blocks.reduce((s,b)=>s+b[2],0);let k=Math.floor(u*total);for(const [,first,count] of blocks){if(k<count)return first+k;k-=count;}return blocks[0][1];}
-const giftSlot=index=>Number((GIFT_MULT*index+GIFT_OFFSET)%TOTAL_BIG);
+const giftSlot=index=>mulAddMod(GIFT_MULT,index,GIFT_OFFSET);
 function giftTierOf(index){const k=giftSlot(index);for(const [tier,first,count] of GIFT_BLOCKS)if(k>=first&&k<first+count)return tier;return 0;}
-let giftIndex=-1n,giftOverrides=null;
+let giftIndex=-1,giftB2=0,giftB1=0,giftB0=0,giftOverrides=null;
 const giftResolved=new Map();
 function giftCandidates(){
   if(!giftCandidates.list){
@@ -157,7 +166,7 @@ function giftFor(index){
   const tier=giftTierOf(index);if(!tier)return null;
   let found=giftResolved.get(index);
   if(found===undefined){
-    const id=Number(index)+1;found=null;let fallback=null;
+    const id=index+1;found=null;let fallback=null;
     for(let attempt=0;attempt<18&&!found;attempt++){
       giftIndex=index;giftOverrides=giftBuild(tier,attempt,id);
       const identity=identityOf(id);
@@ -169,10 +178,23 @@ function giftFor(index){
   }
   return found;
 }
+function setGiftIndex(index){
+  giftIndex=index;
+  giftB2=Math.floor(index/MOD_B2);
+  const rem=index-giftB2*MOD_B2;
+  giftB1=rem>>>15;
+  giftB0=rem&32767;
+  giftOverrides=null;
+  const g=giftFor(index);
+  giftIndex=index;giftOverrides=g;
+}
 function rankAt(attribute,index){
-  if(index!==giftIndex){giftIndex=index;giftOverrides=null;const g=giftFor(index);giftIndex=index;giftOverrides=g;}
+  if(index!==giftIndex)setGiftIndex(index);
   if(giftOverrides){const rank=giftOverrides.get(attribute._g);if(rank!==undefined)return rank;}
-  return naturalRankAt(attribute,index);
+  const a=attribute.multiplier;
+  let t=(a*giftB2)%TOTAL;
+  t=(t*MOD_B+a*giftB1)%TOTAL;
+  return (t*MOD_B+a*giftB0+attribute.offset)%TOTAL+1;
 }
 function scoreForRank(rank){
   const cutoff=RARITIES[1].threshold;
@@ -186,7 +208,7 @@ export const ABILITIES = TRAITS.map(([name,description,examples],seed)=>({seed,n
     const rng=randomFor(7001+ability.seed*857,0xbb67ae85);
     let multiplier=2*Math.floor(rng()*(TOTAL/2))+1;
     if(multiplier%5===0)multiplier+=2;
-    return {...ability,multiplier:BigInt(multiplier),offset:BigInt(Math.floor(rng()*TOTAL))};
+    return {...ability,multiplier,offset:Math.floor(rng()*TOTAL)};
   });
 const ABILITY_INDEX_BY_NAME=new Map(ABILITIES.map(({name},i)=>[name,i]));
 
@@ -247,17 +269,12 @@ const ABILITY_ERAS=[...new Set(ABILITIES.flatMap(({since,until})=>[since,until])
 const ABILITY_POOLS=ABILITY_ERAS.map(year=>ABILITIES.flatMap((ability,i)=>
   !ability.minAge||year>=ability.since&&year<ability.until?[i]:[],
 ));
-function abilityRanks(identity,year){
-  const index=BigInt(identity.id-1);
-  const era=ABILITY_ERAS.findLastIndex(since=>since<=year);
-  return ABILITY_POOLS[Math.max(0,era)].map(i=>({i,rank:rankAt(ABILITIES[i],index)}));
-}
 function abilities(identity,age,year,aptitude){
-  const ranks=abilityRanks(identity,year),tags=[];
-  for(const {i,rank} of ranks){
-    if(rank>RARITIES[1].threshold)continue;
-    const ability=ABILITIES[i];
-    tags.push({i,rank,tier:tierForRank(rank)});
+  const index=identity.id-1,era=ABILITY_ERAS.findLastIndex(since=>since<=year);
+  const pool=ABILITY_POOLS[Math.max(0,era)],cutoff=RARITIES[1].threshold,tags=[];
+  for(let k=0;k<pool.length;k++){
+    const i=pool[k],rank=rankAt(ABILITIES[i],index);
+    if(rank<=cutoff)tags.push({i,rank,tier:tierForRank(rank)});
   }
   const early=earlyTalent(identity,age);
   if(early)tags.push(early);
@@ -267,7 +284,7 @@ function abilities(identity,age,year,aptitude){
 const MODERN_TALENTS=ABILITIES.flatMap((ability,i)=>ability.since>=1850&&ability.minAge?[i]:[]);
 function earlyTalent(identity,age){
   if(identity.historical||age<96)return null;
-  const index=BigInt(identity.id-1),lucky=randomFor(identity.id,0x7e1a0c31)()<.02;
+  const index=identity.id-1,lucky=randomFor(identity.id,0x7e1a0c31)()<.02;
   let best=null;
   for(const i of MODERN_TALENTS){
     if(ABILITIES[i].since<=identity.birth+110)continue;
@@ -672,7 +689,7 @@ function rankForScore(score){
   return Math.max(1,Math.floor(RARITIES[1].threshold*10**((99-score)/10)));
 }
 function aptitudeInputs(identity){
-  const index=BigInt(identity.id-1);
+  const index=identity.id-1;
   const ranks=ATTRIBUTES.map(attribute=>rankAt(attribute,index));
   const means=[PHYSICAL_INNATE,COGNITIVE_INNATE].map(group=>
     group.reduce((sum,ability)=>sum+percentileOfRank(rankAt(ability,index)),0)/group.length,
@@ -901,7 +918,7 @@ function attributesFor(identity,age,year,career,tags,aptitude){
   if(identity.historical)return historicalAttributes(identity,age);
   const {ranks,fitness,thinking}=aptitude;
   // Base the physique bonuses on the person's birth era, independent of the drawn age.
-  const index=BigInt(identity.id-1),bodyTags=[];
+  const index=identity.id-1,bodyTags=[];
   for(const i of PHYSICAL_ABILITY_INDICES){
     const {minAge,since,until}=ABILITIES[i];
     if(minAge&&(identity.birth<since||identity.birth>=until))continue;

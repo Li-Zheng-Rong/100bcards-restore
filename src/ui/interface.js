@@ -3,7 +3,7 @@
 import { AC, icon, motion, sfx } from '../audio/synth.js';
 import { lifespanPlacement, scorePlacement } from '../core/packs.js';
 import { ABILITIES, RARITIES, TOTAL, calendar, clamp, historicalById, lifespanTier, loadPerson, number, personKey, randomFor } from '../core/population.js';
-import { BASIC_PACK, isNamesakeCard, loadCollectedPerson, save, storageIssue, storeSave } from '../core/storage.js';
+import { BASIC_PACK, cardSummary, isNamesakeCard, loadCollectedPerson, save, storageIssue, storeSave } from '../core/storage.js';
 import { family } from '../core/wishes.js';
 import { LANG, toHant, trNode } from '../i18n/index.js';
 import { DOT_COLORS, cardCenter, ceremony, clearMouthFx, clearTransientFx, ctaRow, emit, endCeremony, fx, ring, setupTwinkles, sizeFx } from '../render/fx.js';
@@ -48,7 +48,7 @@ const BINDER_PAGE=20;
 export const baseBatchButton=byId('baseBatchButton'),BATCH_UNLOCK_LEVEL=20;
 export const canBatchOpen=()=>save.level.lv>=BATCH_UNLOCK_LEVEL&&save.currentPack===BASIC_PACK&&shownCount(BASIC_PACK)>0;
 export function updateBaseBatchButton(){baseBatchButton.hidden=!canBatchOpen();}
-const tierFilter=byId('tierFilter'),binderSortSelect=byId('binderSort'),binderStats=new Map();
+const tierFilter=byId('tierFilter'),binderSortSelect=byId('binderSort');
 const binderSortLabels={
   zh:['图鉴排序','从高到低排序','最新收录','体质','智力','幸福','名气','相貌','运气','一生寿命'],
   "en":["Sort collection", "Sort highest first", "Newest", "Physique", "Intellect", "Happiness", "Fame", "Looks", "Luck", "Lifespan"],
@@ -79,13 +79,7 @@ export function paintBinderSort(){
 }
 document.addEventListener('langchange',paintBinderSort);
 tierFilter.innerHTML=RARITIES.map((rarity,tier)=>`<button type="button" class="rarity ${rarity.key}" data-tier="${tier}" aria-pressed="false">${rarity.key}</button>`).join('');
-function collectionStats(key){
-  if(!binderStats.has(key)){
-    const p=loadPerson(key);
-    binderStats.set(key,{tier:p.tier,values:[...p.attributes.map(stat=>stat.score),p.life??-1]});
-  }
-  return binderStats.get(key);
-}
+function collectionStats(key){return cardSummary(key);}
 function keyTier(key){return collectionStats(key).tier;}
 
 export const mainViewport=document.querySelector('#frame>main'),sharedDock=byId('sharedDock');
@@ -422,8 +416,8 @@ export function prepareCardBackArt(){
   if(cardBackArtStarted)return;
   cardBackArtStarted=true;
   const texture=document.createElement('canvas');
-  texture.width=1440;
-  texture.height=2880;
+  texture.width=mobileRender?512:720;
+  texture.height=mobileRender?1024:1440;
   drawCardBack(texture);
   texture.toBlob(blob=>{
     if(!blob){cardBackArtStarted=false;return;}

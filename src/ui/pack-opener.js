@@ -246,7 +246,7 @@ function namesake(name){
         if(!owned.has(personKey(p)))return p;
       }}
   }
-  const want=new Set(nameProfiles(name));
+  const want=new Set(nameProfiles(name)),ownedKeys=new Set(save.keys);
   const weights=urPityWeights(NAME_PACK_WEIGHTS,save.level.lv);
   for(let tier=rollCardTier(weights);tier>=0;tier--){
     const block=GIFT_BLOCKS.find(([t])=>t===tier);
@@ -256,7 +256,7 @@ function namesake(name){
       const ages=block?[.3,.5,.7,.9].map(f=>Math.floor(identity.maxAge*f)):[Math.floor(Math.random()*(identity.maxAge+1))];
       for(const age of ages){
         const p=snapshot(identity,age);
-        if(p.tier===tier&&!save.keys.includes(personKey(p)))return p;
+        if(p.tier===tier&&!ownedKeys.has(personKey(p)))return p;
       }
     }
     if(tier===4&&weights!==NAME_PACK_WEIGHTS)return drawPityUR(ownedHistoricalStages(save.keys),null,p=>want.has(p.profile));
