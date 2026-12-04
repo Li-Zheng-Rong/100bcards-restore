@@ -3,6 +3,8 @@
 import { save } from '../core/storage.js';
 import { byId } from '../utils/dom.js';
 
+const dialogEl = byId('dialog');
+
 export const session = {
   screen: 'home',
   viewed: null,
@@ -10,12 +12,13 @@ export const session = {
   opening: false,
   grip: null,
   progress: 0,
-  clickBlocked: false,
   pending: null,
   swapping: false,
   chestBusy: false,
   chestFlightsCount: 0,
+  chestUnlaunched: 0,
   chestIncoming: {},
+  levelFrom: null,
   batchOpening: false,
   revealQueue: [],
   revealTotal: 1,
@@ -31,7 +34,6 @@ export const session = {
   onParkPending: null,
   onPrepareNext: null,
   onShowBinder: null,
-  onToggleFavorite: null,
 };
 
 export function glowTier() {
@@ -39,9 +41,5 @@ export function glowTier() {
 }
 
 export function isDialogOpen() {
-  return Boolean(byId('dialog')?.open);
-}
-
-export function resetChestIncoming() {
-  session.chestIncoming = {};
+  return Boolean(dialogEl?.open);
 }

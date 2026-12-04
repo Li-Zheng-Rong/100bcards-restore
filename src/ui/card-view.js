@@ -94,7 +94,7 @@ function radarMarkup(attributes) {
 }
 
 let fitCardSig = '';
-export function fitCardText(force = false) {
+function fitCardText(force = false) {
   const content = card.querySelector('.record-content');
   if (!content) return;
   const cw = content.clientWidth;
@@ -139,7 +139,7 @@ export function updateFavoriteButton(button, active) {
   button.title = label;
 }
 
-export function favoriteState() {
+function favoriteState() {
   const button = byId('favoriteButton');
   updateFavoriteButton(button, Boolean(session.viewed) && save.favorites.includes(personKey(session.viewed)));
 }

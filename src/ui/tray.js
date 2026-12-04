@@ -11,7 +11,7 @@ import { byId } from '../utils/dom.js';
 import { packCountLabel, shownCount, stage, updateBaseBatchButton } from './router.js';
 
 export const tray = byId('tray');
-export const trayWrap = byId('trayWrap');
+const trayWrap = byId('trayWrap');
 
 let trayDrag = null;
 let suppressTrayClick = false;

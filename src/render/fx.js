@@ -8,7 +8,7 @@ import { byId } from '../utils/dom.js';
 import { TAU, mobileRender, renderDpr, rgba } from './canvas-utils.js';
 
 export const fx = byId('fx');
-export const fxCtx = fx.getContext('2d');
+const fxCtx = fx.getContext('2d');
 export const flash = byId('flash');
 
 export const DOT_COLORS = MOUTH_COLORS;
@@ -64,21 +64,6 @@ export function clearTransientFx() {
     fxRaf = 0;
     fxRunning = false;
     fx.hidden = true;
-  }
-}
-
-export function pauseFx() {
-  if (fxRunning) {
-    cancelAnimationFrame(fxRaf);
-    fxRaf = 0;
-    fxRunning = false;
-  }
-}
-
-export function resumeFxIfActive() {
-  if (fxRunning && !fxRaf) {
-    fxRunning = false;
-    startFx();
   }
 }
 

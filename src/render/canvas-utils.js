@@ -4,7 +4,7 @@ import { randomFor } from '../core/prng.js';
 
 export const TAU = Math.PI * 2;
 
-export const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 export const mixHex = (a, b, t) => {
   const x = hexRgb(a);

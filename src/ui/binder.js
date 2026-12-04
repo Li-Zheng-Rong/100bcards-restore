@@ -96,7 +96,7 @@ export function renderBinder() {
   list.querySelectorAll('canvas').forEach((canvas, i) => portrait(canvas, people[i]));
 }
 
-export function showBinder() {
+function showBinder() {
   renderBinder();
   show('binder');
 }

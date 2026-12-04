@@ -856,7 +856,7 @@ function paintFamousTitle(ctx, title, ink, back) {
   ctx.textBaseline = 'alphabetic';
 }
 
-export function paintLabel(canvas, back, flatGlobe, packKey) {
+function paintLabel(canvas, back, flatGlobe, packKey) {
   const ctx = canvas.getContext('2d');
   const s = canvas.width / 104;
   const look = packLook(packKey);

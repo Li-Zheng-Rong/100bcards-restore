@@ -9,7 +9,7 @@ import { packLabelPair, packLabels, packSpin, packThumb, packThumbs, paintLabelS
 import { pack3d } from './pack-stage.js';
 
 export const miniPack = { items: new Set(), raf: 0, W: 300, H: 400 };
-export const miniCache = new Map();
+const miniCache = new Map();
 export const swap3d = { busy: false, finish: null };
 
 const overlayGl = { tried: false, ok: false, canvas: null, gl: null, u: null, indexCount: 0, texCache: new Map(), sizeDirty: true, frameBox: null };

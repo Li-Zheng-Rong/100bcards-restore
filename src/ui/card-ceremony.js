@@ -6,8 +6,8 @@ import { TIER_COLORS, band, bubble, clearTransientFx, emit, flash, floatDots, ri
 import { session } from '../state/session.js';
 import { byId } from '../utils/dom.js';
 
-export const dim = byId('dim');
-export const urSplash = byId('urSplash');
+const dim = byId('dim');
+const urSplash = byId('urSplash');
 export const rays = byId('rays');
 export const beat = byId('beat');
 export const ctaRow = document.querySelector('.cta-row');
@@ -20,7 +20,7 @@ const SSR_EFFECT_END = 8400;
 const UR_EFFECT_END = 10200;
 
 let revealTimers = [];
-export function pushRevealTimer(id) {
+function pushRevealTimer(id) {
   revealTimers.push(id);
 }
 

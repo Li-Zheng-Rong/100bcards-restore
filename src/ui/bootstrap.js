@@ -40,7 +40,7 @@ function showAbout() {
   </nav>`);
 }
 
-export function initAuthorNote() {
+function initAuthorNote() {
   const note = byId('authorNote');
   const button = byId('authorNoteButton');
   const mark = note.querySelector('.author-note-mark');
@@ -118,7 +118,13 @@ export function initBootstrap() {
   document.documentElement.style.setProperty('--desk-tex', `url(${paperTexture(0.55)})`);
   sizeFx();
   fx.hidden = true;
-  addEventListener('resize', () => { sizeFx(); markPackLayoutDirty(); wakePack(); });
+  addEventListener('resize', () => {
+    sizeFx();
+    markPackLayoutDirty();
+    wakePack();
+    fitTitle();
+    fitDock();
+  });
   stage.addEventListener('pointerdown', wakePack, { capture: true });
   stage.addEventListener('pointerenter', wakePack);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wakePack(); });
@@ -186,8 +192,6 @@ export function initBootstrap() {
     for (const event of ['touchstart', 'touchmove']) document.addEventListener(event, e => { if (e.touches.length > 1) stopDefault(e); }, { capture: true, passive: false });
   }
 
-  document.addEventListener('langchange', paintLangButton);
-  document.addEventListener('langchange', paintAboutButton);
   byId('aboutButton').addEventListener('click', () => { sfx('nav'); showAbout(); });
   byId('langButton').addEventListener('click', () => {
     sfx('nav');
@@ -204,6 +208,8 @@ export function initBootstrap() {
   });
 
   document.addEventListener('langchange', () => {
+    paintLangButton();
+    paintAboutButton();
     invalidateOverlayTextures();
     try { paintPackTextures(true); wakePack(); } catch {}
     kickMini();
@@ -216,13 +222,10 @@ export function initBootstrap() {
       if (session.resultSource === 'batch' && session.batchOpening) presentBatchCard(session.viewed);
       else renderPerson(session.viewed, session.resultSource);
     }
+    requestAnimationFrame(() => { fitTitle(); fitDock(); });
   });
 
   paintAboutButton();
-  document.addEventListener('langchange', () => requestAnimationFrame(fitTitle));
-  addEventListener('resize', fitTitle);
-  document.addEventListener('langchange', () => requestAnimationFrame(fitDock));
-  addEventListener('resize', fitDock);
   updateSharedDock(session.screen);
   paintLangButton();
   paintBinderSort();

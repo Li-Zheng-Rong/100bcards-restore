@@ -18,7 +18,7 @@ import { byId } from '../utils/dom.js';
 import { ctaRow, endCeremony } from './card-ceremony.js';
 import { card, renderCardStack, renderPerson } from './card-view.js';
 import { dialog, openDialog } from './dialog.js';
-import { addCharge, gainExp, levelDialog, levelFrom, levelShown, levelUpFx, playCharge, renderLevel, setLevelFrom, shownFromSave } from './level-bar.js';
+import { addCharge, gainExp, levelDialog, levelShown, levelUpFx, playCharge, renderLevel, shownFromSave } from './level-bar.js';
 import { cancelChestFlights } from './level-chest.js';
 import { updateMarketDot } from './market.js';
 import { baseBatchButton, canBatchOpen, counters, packWrap, pouch, show, shownCount, stage } from './router.js';
@@ -28,10 +28,11 @@ import { checkTrophies, dockToQueue, nextBanner, trophyDay, trophyOnPack } from 
 let batchTimer = 0;
 let batchCue = null;
 let tearFrame = 0;
+let clickBlocked = false;
 const dragThreshold = 6;
 const PACK_GLOW = [[0.72, 0.78, 0.9], [0.25, 0.5, 1], [0.6, 0.35, 1], [1, 0.62, 0.15], [1, 0.55, 0.8]];
 
-export const savedPending = () => (save.pending ? applyWish(loadPerson(save.pending.cards[0]), save.pending.wish) : null);
+const savedPending = () => (save.pending ? applyWish(loadPerson(save.pending.cards[0]), save.pending.wish) : null);
 
 export function initPendingState() {
   session.pending = savedPending();
@@ -370,14 +371,14 @@ function needsPastName() {
   return true;
 }
 
-export function parkPending() {
+function parkPending() {
   if (!session.pending || !save.pending) return;
   (save.parked ??= {})[save.pending.pack ?? 'base:1'] = save.pending;
   session.pending = null;
   save.pending = null;
 }
 
-export function createPending() {
+function createPending() {
   if (session.pending && (save.pending?.pack ?? 'base:1') !== save.currentPack) parkPending();
   if (session.pending) return;
   const parked = save.parked?.[save.currentPack];
@@ -413,7 +414,7 @@ export function createPending() {
   counters();
 }
 
-export function cancelTearFrame() {
+function cancelTearFrame() {
   if (tearFrame) cancelAnimationFrame(tearFrame);
   tearFrame = 0;
 }
@@ -449,9 +450,9 @@ function beginGrip(event) {
   if (session.opening || session.swapping || dialog.open || session.screen !== 'home' || session.grip || event.button !== 0 || !event.isPrimary) return;
   if (!hasPack()) return;
   if (session.chestBusy && shownCount(save.currentPack) < 1) cancelChestFlights();
-  if (needsPastName()) { session.clickBlocked = true; return; }
+  if (needsPastName()) { clickBlocked = true; return; }
   cancelTearFrame();
-  session.clickBlocked = false;
+  clickBlocked = false;
   dismissGuide();
   const control = event.currentTarget;
   const rect = control.getBoundingClientRect();
@@ -472,7 +473,7 @@ function beginGrip(event) {
   audio();
 }
 
-export function clearGrip() {
+function clearGrip() {
   const { control, id } = session.grip;
   session.grip = null;
   tearStop();
@@ -490,7 +491,7 @@ function moveGrip(event) {
   if (session.grip?.id !== event.pointerId || session.opening) return;
   const dx = event.clientX - session.grip.x;
   const dy = event.clientY - session.grip.y;
-  if (Math.hypot(dx, dy) >= dragThreshold) session.clickBlocked = true;
+  if (Math.hypot(dx, dy) >= dragThreshold) clickBlocked = true;
   if (!session.grip.active) {
     if (Math.abs(dx) < dragThreshold || Math.abs(dx) < Math.abs(dy) * 0.58) return;
     if (dx < 0 && session.grip.start === 0) return;
@@ -523,16 +524,16 @@ function endGrip(event) {
   if (session.grip?.id !== event.pointerId) return;
   const released = event.type === 'pointerup';
   const tap = released && !session.grip.active && Math.hypot(event.clientX - session.grip.x, event.clientY - session.grip.y) < 10;
-  if (!tap) session.clickBlocked = true;
+  if (!tap) clickBlocked = true;
   if (released && session.grip.active) setTear(gripProgress(event.clientX));
   clearGrip();
   if (session.progress >= 1) { cancelTearFrame(); finishPack(); }
-  else if (tap) { session.clickBlocked = false; autoTear(event); }
+  else if (tap) { clickBlocked = false; autoTear(event); }
   else springBack();
 }
 
 function autoTear(event) {
-  if (session.opening || session.swapping || session.grip || dialog.open || session.screen !== 'home' || (event.detail > 0 && session.clickBlocked)) return;
+  if (session.opening || session.swapping || session.grip || dialog.open || session.screen !== 'home' || (event.detail > 0 && clickBlocked)) return;
   if (!hasPack()) return;
   if (needsPastName()) return;
   dismissGuide();
@@ -575,7 +576,7 @@ function animateTear() {
   tearFrame = requestAnimationFrame(animate);
 }
 
-export function prepareNext() {
+function prepareNext() {
   if (session.opening || session.batchOpening) return;
   const fromBatch = session.screen === 'result' && session.resultSource === 'batch';
   if (fromBatch) clearBatchPlayback();
@@ -588,7 +589,7 @@ export function prepareNext() {
     shownFromSave();
     renderLevel();
     if (levelShown.lv > before) {
-      if (levelFrom === null) setLevelFrom(before);
+      session.levelFrom ??= before;
       levelUpFx();
     }
     nextBanner();
@@ -605,11 +606,11 @@ export function prepareNext() {
   if (!mobileRender) pouch.focus({ preventScroll: true });
 }
 
-export function recoverPackInput() {
+function recoverPackInput() {
   stopBaseBatch();
   cancelTearFrame();
   session.opening = false;
-  session.clickBlocked = false;
+  clickBlocked = false;
   if (session.grip) { try { clearGrip(); } catch { session.grip = null; } }
   stage.classList.remove('opening');
   pack3d.flyStart = 0;
@@ -724,7 +725,7 @@ function stopBaseBatch() {
   }
 }
 
-export function batchVisualFinished(cue, quick = false) {
+function batchVisualFinished(cue, quick = false) {
   if (batchCue !== cue || !session.batchOpening) return;
   cue.visualFinished = true;
   cue.quick = quick;
@@ -733,7 +734,7 @@ export function batchVisualFinished(cue, quick = false) {
   }
 }
 
-export function waitForBatchCue(cue) {
+function waitForBatchCue(cue) {
   if (batchCue !== cue || !session.batchOpening || !cue.finished || cue.context.state !== 'running') return;
   const { context } = cue;
   cue.waiting = true;

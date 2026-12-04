@@ -14,7 +14,7 @@ const levelRow = byId('levelRow');
 const levelBar = byId('levelBar');
 const levelNum = byId('levelNum');
 export const levelChest = byId('levelChest');
-export const chestBadge = byId('chestBadge');
+const chestBadge = byId('chestBadge');
 export const levelDialog = byId('levelDialog');
 
 save.level.tints ??= [];
@@ -40,15 +40,10 @@ let fastTrophyRunning = false;
 let trophyUpgradePending = false;
 let trophyFlushTimer = 0;
 let chestSeen = null;
-let chestUnlaunched = 0;
-export let levelFrom = null;
 let levelSoon = null;
 let levelDialogFrom = null;
 let levelDialogTo = null;
 
-export function setLevelFrom(v) { levelFrom = v; }
-export function getChestUnlaunched() { return chestUnlaunched; }
-export function setChestUnlaunched(v) { chestUnlaunched = v; }
 export const chestShown = () => Math.max(0, (save.chests ?? 0) - Math.max(0, save.level.lv - levelShown.lv));
 
 const cellTimers = new Map();
@@ -84,7 +79,7 @@ function renderDock() {
 
 export function renderChest() {
   if (!levelChest) return;
-  const n = chestShown() + (chestUnlaunched || 0);
+  const n = chestShown() + (session.chestUnlaunched || 0);
   if (n === chestSeen) return;
   levelChest.classList.toggle('has', n > 0);
   chestBadge.hidden = !n;
@@ -253,7 +248,7 @@ function showTrophyText(item, src) {
   }, (CHARGE_T.burst + CHARGE_T.gather + CHARGE_T.hold + CHARGE_T.depart) * 1000);
 }
 
-export function clearTrophyText() {
+function clearTrophyText() {
   for (const label of trophyTextItems) {
     clearTimeout(label.timer);
     expBubbleGone(label, true);
@@ -295,12 +290,12 @@ function oddsPct(weights, i) {
   return p > 0 && rounded === '0.0000' ? '&lt;0.0001%' : rounded + '%';
 }
 
-export function levelUpDialog() {
+function levelUpDialog() {
   if (session.screen !== 'home' || session.opening || session.grip) { blockForLevel(); return; }
   const open = !levelDialog.hidden && levelDialogFrom !== null;
-  const from = open ? levelDialogFrom : levelFrom;
+  const from = open ? levelDialogFrom : session.levelFrom;
   const to = levelShown.lv;
-  levelFrom = null;
+  session.levelFrom = null;
   if (from === null || to <= from) { if (!open) blockForLevel(); return; }
   if (open && to === levelDialogTo) return;
   levelDialogFrom = from;
@@ -340,11 +335,11 @@ function announceTrophyUpgrade() {
   shownFromSave();
   renderLevel();
   if (levelShown.lv > before) {
-    levelFrom = levelFrom === null ? before : Math.min(levelFrom, before);
+    session.levelFrom = session.levelFrom === null ? before : Math.min(session.levelFrom, before);
     levelUpFx();
     levelUpDialog();
-    levelFrom = levelShown.lv;
-  } else if (levelFrom !== null) {
+    session.levelFrom = levelShown.lv;
+  } else if (session.levelFrom !== null) {
     levelUpDialog();
   }
 }
@@ -365,7 +360,7 @@ export function flushTrophyExp() {
     const before = levelShown.lv;
     shownFromSave();
     renderLevel();
-    if (levelShown.lv > before) { levelFrom ??= before; levelUpFx(); levelUpDialog(); }
+    if (levelShown.lv > before) { session.levelFrom ??= before; levelUpFx(); levelUpDialog(); }
     return;
   }
   const now = performance.now();
@@ -442,7 +437,7 @@ export function flushTrophyExp() {
     const before = levelShown.lv;
     shownFromSave();
     renderLevel();
-    if (levelShown.lv > before) { levelFrom ??= before; levelUpFx(); levelUpDialog(); }
+    if (levelShown.lv > before) { session.levelFrom ??= before; levelUpFx(); levelUpDialog(); }
     return false;
   });
   startFx();
@@ -453,10 +448,10 @@ export function playCharge() {
   flushTrophyExp();
   if (chargeBusy || session.opening) return;
   if (!chargeQueue.length) {
-    if (levelFrom !== null && levelDialog.hidden) levelUpDialog();
+    if (session.levelFrom !== null && levelDialog.hidden) levelUpDialog();
     return;
   }
-  levelFrom ??= levelShown.lv;
+  session.levelFrom ??= levelShown.lv;
   const settle = () => { shownFromSave(); renderLevel(); session.onCheckTrophies?.(); };
   if (motion.matches || session.screen !== 'home') {
     chargeQueue = [];
@@ -605,9 +600,9 @@ export function playCharge() {
         [...levelBar.children].forEach(clearTint);
         renderLevel();
         levelUpFx();
-        levelFrom ??= levelShown.lv - 1;
+        session.levelFrom ??= levelShown.lv - 1;
         levelUpDialog();
-        levelFrom = levelShown.lv;
+        session.levelFrom = levelShown.lv;
       }, 250);
     }
     if (items.length && items.every(item => item.done) && !chargeQueue.length) {
@@ -618,7 +613,7 @@ export function playCharge() {
   startFx();
 }
 
-export function recoverChargeFx() {
+function recoverChargeFx() {
   clearTrophyText();
   if (!chargeBusy && !fastTrophyRunning) return;
   fastTrophyItems = [];

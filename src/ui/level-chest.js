@@ -9,8 +9,9 @@ import { DOT_COLORS, TIER_COLORS, clearOwnedFx, emit, flash, ripples, withChestE
 import { packThumb } from '../render/pack-label.js';
 import { acquireOverlayLayer, bigPose, clearOverlayLayer, drawOverlayPack, hideOverlayLayer, kickMini, miniPack, miniPose, prewarmMiniPack, swapShadow } from '../render/pack-overlay.js';
 import { pack3d } from '../render/pack-stage.js';
-import { isDialogOpen, resetChestIncoming, session } from '../state/session.js';
-import { chestShown, getChestUnlaunched, levelChest, levelDialog, renderChest, setChestUnlaunched } from './level-bar.js';
+import { session } from '../state/session.js';
+import { dialog } from './dialog.js';
+import { chestShown, levelChest, levelDialog, renderChest } from './level-bar.js';
 import { packCountLabel } from './router.js';
 import { renderPile, renderTray, syncCurrentPack, tray } from './tray.js';
 
@@ -18,7 +19,7 @@ const CHEST_ODDS = [['base', 60], ['normal', 20], ['blue', 10], ['purple', 5], [
 const CHEST_T = 1700;
 const CHEST_GAP = 500;
 
-export const chestFx = { layer: null, flights: [], raf: 0, queue: [], timer: 0, nextAt: 0 };
+const chestFx = { layer: null, flights: [], raf: 0, queue: [], timer: 0, nextAt: 0 };
 const chestTier = key => (key === 'base:1' ? 0 : SHELF_TIER[shelfOf(key)] ?? 0);
 const lerpBox = (a, b, e) => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, w: a.w + (b.w - a.w) * e, h: a.h + (b.h - a.h) * e });
 const chestEase = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -93,7 +94,7 @@ function chestIdle() {
   session.chestFlightsCount = chestFx.flights.length;
   if (chestFx.flights.length || chestFx.queue.length || chestFx.timer) return;
   chestFx.nextAt = 0;
-  setChestUnlaunched(0);
+  session.chestUnlaunched = 0;
   chestHideLayer();
   if (session.chestBusy) {
     setChestLock(false);
@@ -281,7 +282,7 @@ function chestSchedule() {
     return;
   }
   chestFx.queue.shift();
-  setChestUnlaunched(Math.max(0, getChestUnlaunched() - 1));
+  session.chestUnlaunched = Math.max(0, session.chestUnlaunched - 1);
   try {
     renderChest();
     chestLaunch(next.key);
@@ -309,8 +310,8 @@ export function cancelChestFlights() {
   chestHideLayer();
   clearTimeout(chestLidTimer);
   levelChest.classList.remove('pop');
-  resetChestIncoming();
-  setChestUnlaunched(0);
+  session.chestIncoming = {};
+  session.chestUnlaunched = 0;
   setChestLock(false);
   renderTray();
   renderPile();
@@ -318,11 +319,11 @@ export function cancelChestFlights() {
 }
 
 function openChest() {
-  if (session.chestBusy || chestShown() < 1 || session.screen !== 'home' || session.opening || session.grip || session.swapping || isDialogOpen() || !levelDialog.hidden) return;
+  if (session.chestBusy || chestShown() < 1 || session.screen !== 'home' || session.opening || session.grip || session.swapping || dialog.open || !levelDialog.hidden) return;
   const count = chestShown();
   const requestedAt = performance.now();
   setChestLock(true);
-  setChestUnlaunched(count);
+  session.chestUnlaunched = count;
   for (let i = 0; i < count; i++) {
     const key = chestPack();
     save.chests--;
