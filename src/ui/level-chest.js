@@ -69,6 +69,14 @@ function levelUnit(tier){ // one cell lights in the colour of what filled it, an
 const CHARGE_T={burst:.42,gather:.34,hold:.26,depart:.42,fly:.5,gap:.5};
 // card exp rises from the collection entry, trophy exp from the trophy entry
 const expStack=[]; // one column of slots for both entries, so bubbles never overlap
+let barCellCenters=null;
+function levelBarCenter(index){
+  if(!barCellCenters){
+    barCellCenters=[...levelBar.children].map(el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
+  }
+  return barCellCenters[index]||barCellCenters[0]||{x:innerWidth/2,y:100};
+}
+addEventListener('resize',()=>{barCellCenters=null;});
 function chargeSource(from){
   const r=byId(from==='pack'?'binderButton':'trophyButton').getBoundingClientRect();
   return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,top:r.y};
@@ -77,8 +85,10 @@ function expBubble(item,src){ // a new bubble takes the lowest slot and lifts th
   const stack=expStack,el=document.createElement('div'),cut=item.label.lastIndexOf(' ');
   el.className='exp-tag t'+item.tier;el.innerHTML=`<i></i><span>${item.label.slice(0,cut)}</span><b>${item.label.slice(cut+1)}</b>`;
   document.body.appendChild(el);
-  const half=el.offsetWidth/2+8;el.style.left=Math.max(half,Math.min(innerWidth-half,src.x))+'px';el.style.top=(src.top-8)+'px';
-  stack.unshift(el);stack.forEach((bubble,i)=>bubble.style.setProperty('--slot',i));
+  const w=el.offsetWidth,half=w/2+8,left=Math.max(half,Math.min(innerWidth-half,src.x)),top=src.top-8;
+  el.style.left=left+'px';el.style.top=top+'px';
+  el._owner=item;item.gx=left;item._baseTop=top;item.gy=top-15;item.gw=w*.56;
+  stack.unshift(el);stack.forEach((bubble,i)=>{bubble.style.setProperty('--slot',i);if(bubble._owner)bubble._owner.gy=bubble._owner._baseTop-i*37-15;});
   void el.offsetWidth;el.classList.add('in');
   item.el=el;item.stack=stack;
 }
@@ -146,15 +156,15 @@ export function flushTrophyExp(){
     fastTrophyItems.push(item);
   }
   if(fastTrophyRunning)return;
-  fastTrophyRunning=true;
+  fastTrophyRunning=true;barCellCenters=null;
   fxHooks.push(()=>{
     if(screen!=='home'){
-      for(const item of fastTrophyItems)expBubbleGone(item,true);fastTrophyItems=[];fastTrophyRunning=false;shownFromSave();renderLevel();return false;
+      for(const item of fastTrophyItems)expBubbleGone(item,true);fastTrophyItems=[];fastTrophyRunning=false;barCellCenters=null;shownFromSave();renderLevel();return false;
     }
     const time=performance.now();
     for(const item of fastTrophyItems){
       const t=(time-item.start)/1000,units=LEVEL_CHARGE[item.tier]??0;
-      const cell=levelBar.children[Math.min(LEVEL_CELLS-1,levelShown.charge>=LEVEL_CELLS?0:levelShown.charge)].getBoundingClientRect(),tx=cell.x+cell.width/2,ty=cell.y+cell.height/2;
+      const {x:tx,y:ty}=levelBarCenter(Math.min(LEVEL_CELLS-1,levelShown.charge>=LEVEL_CELLS?0:levelShown.charge));
       for(const p of item.parts){
         if(p.done||t<p.leave)continue;
         const k=Math.min(1,(t-p.leave)/(CHARGE_T.fly*.5)),e=easeInOut(k),u=1-e;
@@ -186,21 +196,20 @@ export function playCharge(){
   levelFrom??=levelShown.lv;
   const settle=()=>{shownFromSave();renderLevel();checkTrophies();};
   if(motion.matches||screen!=='home'){chargeQueue=[];settle();levelUpDialog();return;}
-  chargeBusy=true;const epoch=++chargeEpoch;
+  chargeBusy=true;const epoch=++chargeEpoch;barCellCenters=null;
   if(save.level.lv>levelShown.lv)blockForLevel(true); // a level-up is coming: hold the player still until its window is closed
   const T=CHARGE_T,streamAt=T.burst+T.gather+T.hold,items=[];activeChargeItems=items;let clock=0;
   const take=()=>{const gap=chargeQueue.length>=3?T.gap*.35:T.gap; // a pile of exp at once (several trophies) streams in quicker
     while(chargeQueue.length){const item=chargeQueue.shift();items.push({...item,start:Math.max(clock,items.length?items.at(-1).start+gap:0),parts:null,done:false,filled:item.credited?LEVEL_CHARGE[item.tier]:0,arrived:0});}};
-  const finish=()=>{if(epoch!==chargeEpoch)return;for(const item of items)expBubbleGone(item,true);activeChargeItems=[];chargeBusy=false;settle();if(chargeQueue.length)playCharge();else levelUpDialog();};
+  const finish=()=>{if(epoch!==chargeEpoch)return;for(const item of items)expBubbleGone(item,true);activeChargeItems=[];chargeBusy=false;barCellCenters=null;settle();if(chargeQueue.length)playCharge();else levelUpDialog();};
   take();
   let last=performance.now();
   fxHooks.push(()=>{
     if(epoch!==chargeEpoch)return false;
     const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now; // real time, so a slow phone does not play it in slow motion
     clock+=dt;take();
-    if(screen!=='home'){for(const item of items)expBubbleGone(item,true);activeChargeItems=[];chargeQueue=[];chargeBusy=false;settle();blockForLevel(false);return false;}
-    const tipCell=levelBar.children[Math.min(LEVEL_CELLS-1,levelShown.charge>=LEVEL_CELLS?0:levelShown.charge)].getBoundingClientRect();
-    const tx=tipCell.x+tipCell.width/2,ty=tipCell.y+tipCell.height/2; // particles home in on the live tip of the bar
+    if(screen!=='home'){for(const item of items)expBubbleGone(item,true);activeChargeItems=[];chargeQueue=[];chargeBusy=false;barCellCenters=null;settle();blockForLevel(false);return false;}
+    const {x:tx,y:ty}=levelBarCenter(Math.min(LEVEL_CELLS-1,levelShown.charge>=LEVEL_CELLS?0:levelShown.charge)); // particles home in on the live tip of the bar
     for(const item of items){
       const t=clock-item.start;if(t<0||item.done)continue;
       if(!item.parts){ // born: a burst out of the entry, and its bubble above it
@@ -212,7 +221,6 @@ export function playCharge(){
         item.count=count;
         expBubble(item,src);
       }
-      const tag=item.el?.getBoundingClientRect();if(tag){item.gx=tag.x+tag.width/2;item.gy=tag.y+tag.height/2;item.gw=tag.width*.56;}
       if(t>=streamAt&&item.el&&!item.el.classList.contains('drain'))item.el.classList.add('drain');
       const gw=item.gw??50;
       for(const p of item.parts){
@@ -237,8 +245,8 @@ export function playCharge(){
       // the bar fills as the stream lands, one cell per share of the motes
       const units=LEVEL_CHARGE[item.tier],due=Math.floor(item.arrived/item.count*units+1e-6);
       while(item.filled<Math.min(units,due)){item.filled++;levelUnit(item.tier);sfx('cell',(levelShown.charge+LEVEL_CELLS-1)%LEVEL_CELLS);
-        const c=levelBar.children[(levelShown.charge+LEVEL_CELLS-1)%LEVEL_CELLS].getBoundingClientRect();
-        emit(c.x+c.width/2,c.y+c.height/2,6,{colors:EXP_SHADES[item.tier],spread:TAU,speed:[40,140],life:[.25,.5],size:[1,2.4],gravity:40,drag:3});}
+        const c=levelBarCenter((levelShown.charge+LEVEL_CELLS-1)%LEVEL_CELLS);
+        emit(c.x,c.y,6,{colors:EXP_SHADES[item.tier],spread:TAU,speed:[40,140],life:[.25,.5],size:[1,2.4],gravity:40,drag:3});}
       if(item.el&&item.parts.every(p=>p.done||p.fx!==undefined))expBubbleGone(item); // the bubble fades once its last mote has left
       if(item.arrived>=item.count){while(item.filled<units){item.filled++;levelUnit(item.tier);}item.done=true;expBubbleGone(item);}
     }

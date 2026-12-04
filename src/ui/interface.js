@@ -108,7 +108,7 @@ export function show(target){
   screen=target;document.body.dataset.screen=target;
   for(const key of Object.keys(views))views[key].hidden=key!==target;
   updateSharedDock(target);
-  if(target!==previous){window.scrollTo(0,0);mainViewport.scrollTop=tabScroll[target]??0;}
+  if(target!==previous){if(window.scrollY)window.scrollTo(0,0);const nextScroll=tabScroll[target]??0;if(mainViewport.scrollTop!==nextScroll)mainViewport.scrollTop=nextScroll;}
   if(target==='home')wakePack();
   kickMini();
 }
@@ -179,25 +179,38 @@ function radarMarkup(attributes){
   }).join('');
   return `<div class="attributes"><div class="radar" role="group" aria-label="六项属性雷达图"><svg viewBox="0 0 240 160" aria-hidden="true">${grids}${axes}<polygon class="radar-shape" points="${vertices.map(vertex=>vertex.join(',')).join(' ')}"/>${dots}</svg>${buttons}</div></div>`;
 }
-function fitCardText(){
+let fitCardSig='';
+function fitCardText(force=false){
   const content=card.querySelector('.record-content');
-  if(!content?.clientHeight)return;
+  if(!content)return;
+  const cw=content.clientWidth,ch=content.clientHeight;
+  if(!ch)return;
+  const sig=`${viewed?personKey(viewed):''}|${LANG}|${Math.round(cw)}x${Math.round(ch)}`;
+  if(!force&&sig===fitCardSig)return;
+  fitCardSig=sig;
   const last=content.lastElementChild;
-  const limit=content.clientHeight-(parseFloat(getComputedStyle(content).paddingBottom)||0);
-  const fits=()=>last.offsetTop+last.offsetHeight<=limit+2;
+  if(!last)return;
+  const limit=ch-(parseFloat(getComputedStyle(content).paddingBottom)||0);
+  const bottom=()=>last.offsetTop+last.offsetHeight;
   const setScale=step=>card.style.setProperty('--card-font-scale',Math.max(.66,step/25));
-  card.style.removeProperty('--card-font-scale');
+  if(card.style.getPropertyValue('--card-font-scale'))card.style.removeProperty('--card-font-scale');
+  if(bottom()<=limit+2)return;
   // Measure the content's natural height without the radar row taking up unused space.
   card.classList.add('measuring-text');
-  if(fits()){
+  const nat=bottom();
+  if(nat<=limit+2){
     card.classList.remove('measuring-text');
     return;
   }
   let low=16,high=25;
+  const guess=Math.max(17,Math.min(24,Math.floor(25*Math.sqrt(limit/Math.max(1,nat)))));
+  setScale(guess);
+  if(bottom()<=limit+2)low=guess;
+  else high=guess;
   while(high-low>1){
     const step=Math.floor((low+high)/2);
     setScale(step);
-    if(fits())low=step;
+    if(bottom()<=limit+2)low=step;
     else high=step;
   }
   setScale(low);
@@ -256,8 +269,10 @@ export function renderPerson(p,source,animate=false,cue=null){
   card.inert=batchOpening;
   byId('favoriteButton').disabled=batchOpening;
   byId('shareRow').hidden=source!=='binder'||isNamesakeCard(personKey(p));
+  if(card.style.getPropertyValue('--card-font-scale'))card.style.removeProperty('--card-font-scale');
+  fitCardSig='';
   favoriteState();counters();show('result');
-  fitCardText();
+  fitCardText(true);
   if(!batchOpening)byId('personName').focus({preventScroll:true});
   setupTwinkles();
   ctaRow.classList.toggle('waiting',reveal);
@@ -279,9 +294,9 @@ function batchRarityParticles(tier){
       speed:[25,105],life:[.21,.34],size:[1.4,3.2],gravity:-28,drag:2.2,jitter:rect.width*.5});
   }
 }
-if(typeof ResizeObserver==='function')new ResizeObserver(fitCardText).observe(card);
-else addEventListener('resize',fitCardText);
-document.fonts?.addEventListener('loadingdone',fitCardText);
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>fitCardText(false)).observe(card);
+else addEventListener('resize',()=>fitCardText(false));
+document.fonts?.addEventListener('loadingdone',()=>fitCardText(true));
 // Lenticular frame follows the card's turn (--mx runs from 130% at rest to below 0% fully turned).
 let lentBox=null;
 function startLenticular(box){

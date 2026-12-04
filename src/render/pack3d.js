@@ -635,7 +635,7 @@ export function packThumb(key){
 /* Shared secondary WebGL context for tray/market thumbnails, 3D pack swap, and level chest flights. */
 export const miniPack={items:new Set(),raf:0,W:300,H:400};
 export const swap3d={busy:false,finish:null};
-const overlayGl={tried:false,ok:false,canvas:null,gl:null,u:null,indexCount:0,texCache:new Map()};
+const overlayGl={tried:false,ok:false,canvas:null,gl:null,u:null,indexCount:0,texCache:new Map(),sizeDirty:true,frameBox:null};
 const overlayBusy=()=>swap3d.busy||chestBusy||chestFx.flights.length>0;
 function ensureOverlayGl(){
   if(overlayGl.ok&&overlayGl.gl&&!overlayGl.gl.isContextLost())return overlayGl;
@@ -648,9 +648,10 @@ function ensureOverlayGl(){
     overlayGl.canvas=canvas;
   }
   try{
-    const ctx=createPackGl(canvas,{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
+    const ctx=createPackGl(canvas,{alpha:true,antialias:true,premultipliedAlpha:true});
     if(!ctx){overlayGl.ok=false;return null;}
-    Object.assign(overlayGl,{ok:true,gl:ctx.gl,u:ctx.u,indexCount:ctx.indexCount});
+    Object.assign(overlayGl,{ok:true,gl:ctx.gl,u:ctx.u,indexCount:ctx.indexCount,sizeDirty:true});
+    if(!canvas._resizeBound&&typeof ResizeObserver==='function'){canvas._resizeBound=true;new ResizeObserver(()=>{overlayGl.sizeDirty=true;}).observe(canvas);}
     if(!canvas._recoverBound){
       canvas._recoverBound=true;
       canvas.addEventListener('webglcontextlost',e=>{
@@ -700,25 +701,31 @@ export function invalidateOverlayTextures(){
   overlayGl.texCache.clear();
   for(const item of miniPack.items)item.drawnAt=0;
 }
-function syncOverlaySize(L){
+function syncOverlaySize(L,force=false){
+  if(!force&&!L.sizeDirty&&L.frameBox&&L.canvas.width>=miniPack.W&&L.canvas.height>=miniPack.H)return;
   const c=L.canvas;
   const cr=c.hidden?null:c.getBoundingClientRect();
-  const cw=cr&&cr.width>0?cr.width:(document.documentElement.clientWidth||innerWidth);
-  const ch=cr&&cr.height>0?cr.height:(document.documentElement.clientHeight||innerHeight);
-  const dpr=Math.min(2,devicePixelRatio||1);
-  const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
+  const vw=document.documentElement.clientWidth||innerWidth;
+  const vh=document.documentElement.clientHeight||innerHeight;
+  const cw=cr&&cr.width>0?cr.width:Math.min(vw,760);
+  const ch=cr&&cr.height>0?cr.height:vh;
+  const cx=cr&&cr.width>0?cr.x:(vw-cw)/2;
+  const cy=cr&&cr.width>0?cr.y:0;
+  const dpr=Math.min(mobileRender?1.25:1.5,devicePixelRatio||1);
+  const w=Math.max(miniPack.W,Math.round(cw*dpr)),h=Math.max(miniPack.H,Math.round(ch*dpr));
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
-  L.frameBox={x:cr&&cr.width>0?cr.x:0,y:cr&&cr.height>0?cr.y:0,w:cw,h:ch};
+  L.frameBox={x:cx,y:cy,w:cw,h:ch};
+  L.sizeDirty=false;
 }
 export function acquireOverlayLayer(filter=''){
   const L=ensureOverlayGl();
   if(!L)return null;
-  syncOverlaySize(L);
+  syncOverlaySize(L,true);
   L.canvas.style.filter=filter;
   return L;
 }
 export function clearOverlayLayer(L){
-  syncOverlaySize(L);
+  if(L.sizeDirty||!L.frameBox)syncOverlaySize(L);
   const gl=L.gl;
   gl.viewport(0,0,gl.drawingBufferWidth||L.canvas.width,gl.drawingBufferHeight||L.canvas.height);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -762,27 +769,29 @@ export function prewarmMiniPack(canvas,allowWebgl=false){
   img.src=packThumb(key);
 }
 export function hideOverlayLayer(){
-  if(overlayGl.canvas){overlayGl.canvas.hidden=true;overlayGl.canvas.style.filter='';overlayGl.canvas.width=overlayGl.canvas.height=1;}
+  if(overlayGl.canvas){overlayGl.canvas.hidden=true;overlayGl.canvas.style.filter='';}
   kickMini();
 }
 function drawMini(L,item,now){
   const {gl,u,canvas}=L,t=now/1000,ph=item.phase,still=motion.matches;
   canvas.hidden=true;
-  if(canvas.width!==miniPack.W||canvas.height!==miniPack.H){canvas.width=miniPack.W;canvas.height=miniPack.H;}
+  if(canvas.width<miniPack.W||canvas.height<miniPack.H){canvas.width=miniPack.W;canvas.height=miniPack.H;L.sizeDirty=true;}
   const [front,back]=overlayTexFor(L,item.key,false);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,front);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,back);
   const lift=item.canvas.matches?.(':hover')?1:0;
   const yaw=still?0:.38*Math.sin(t*.8+ph),pitch=still?0:.08*Math.sin(t*.55+ph*1.7)-.05,roll=item.roll;
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
+  gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,miniPack.W,miniPack.H);
   gl.viewport(0,0,miniPack.W,miniPack.H);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.uniformMatrix3fv(u.uM,false,[cy*cz+sy*sx*sz,cx*sz,-sy*cz+cy*sx*sz,-cy*sz+sy*sx*cz,cx*cz,sy*sz+cy*sx*cz,sy*cx,-sx,cy*cx]);
   gl.uniform1f(u.uAspect,miniPack.W/miniPack.H);gl.uniform1f(u.uTear,0);gl.uniform1f(u.uKappa,.55);gl.uniform1f(u.uScale,1.32+lift*.05);gl.uniform1f(u.uTime,t+ph*3);
   gl.uniform3f(u.uGlow,0,0,0);gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);
   gl.uniform1f(u.uSpin,packSpin(item.key));
   gl.drawElements(gl.TRIANGLES,L.indexCount,gl.UNSIGNED_SHORT,0);
+  gl.disable(gl.SCISSOR_TEST);
   const c=item.canvas,ctx=item.ctx;
   if(c.width!==Math.round(c.clientWidth*2)){c.width=Math.round(c.clientWidth*2);c.height=Math.round(c.clientHeight*2);}
-  ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(canvas,0,0,c.width,c.height);
+  ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(canvas,0,canvas.height-miniPack.H,miniPack.W,miniPack.H,0,0,c.width,c.height);
   // keep the finished picture, so the tray can be rebuilt without reading the GPU again
   const keep=document.createElement('canvas');keep.width=c.width;keep.height=c.height;keep.getContext('2d').drawImage(c,0,0);cachePut(miniCache,item.key+'|'+item.phase+'|'+c.width,keep,mobileRender?24:48);
 }
@@ -822,8 +831,8 @@ function miniLoop(now){
   if(more)kickMini();
   if(left&&!miniWatch&&!document.hidden){clearTimeout(miniPack.retry);miniPack.retry=setTimeout(kickMini,400);} // IntersectionObserver wakes visible items
 }
-document.addEventListener('visibilitychange',kickMini);
-addEventListener('resize',kickMini);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(overlayGl.canvas&&overlayGl.canvas.hidden){overlayGl.canvas.width=overlayGl.canvas.height=1;overlayGl.sizeDirty=true;}}else kickMini();});
+addEventListener('resize',()=>{overlayGl.sizeDirty=true;kickMini();});
 export function unmountMiniPack(canvas){
   if(!canvas)return;
   for(const item of miniPack.items)if(item.canvas===canvas){miniPack.items.delete(item);miniWatch?.unobserve(canvas);break;}

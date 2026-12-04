@@ -43,8 +43,7 @@ export function setTear(value){
   pack3d.glow=PACK_GLOW[tier];
   wakePack();
 }
-function tearPoint(){
-  const rect=pouch.getBoundingClientRect();
+function tearPoint(rect=pouch.getBoundingClientRect()){
   return [rect.x+rect.width*progress,rect.y+rect.height*.125];
 }
 // Country and era packs: anyone born there (or then), at the pack's odds.
@@ -424,6 +423,7 @@ function animateTear(){
   const from=progress;
   const started=performance.now();
   const duration=(motion.matches?240:760)*(1-from);
+  const pouchRect=pouch.getBoundingClientRect();
   let sparkAt=0;
   function animate(now){
     try{
@@ -432,7 +432,7 @@ function animateTear(){
     setTear(from+(1-from)*step);
     if(now-sparkAt>28){
       sparkAt=now;
-      const [x,y]=tearPoint();
+      const [x,y]=tearPoint(pouchRect);
       emit(x,y,2,{colors:TIER_COLORS[glowTier()],angle:-Math.PI/2.4,spread:1.9,speed:[50,240],life:[.3,.7],size:[.7,1.9],gravity:380,drag:2.2});
     }
     if(linear<1){

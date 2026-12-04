@@ -72,10 +72,10 @@ let trophyAcc=null;
 function resetTrophyAcc(){
   return {keysRef:save.keys,count:0,tiers:[0,0,0,0,0],attr:[0,0,0,0,0,0],famous:0,old:0,now:0,elders:0,century:0,babies:0,gifted:0,genius:0,peak:0,hex:0,places:new Map(),placeMax:0,roles:new Set(),talents:new Set(),eras:[0,0,0,0,0]};
 }
-function trophyStats(){
+function stepTrophyAcc(limit=Infinity){
   if(!trophyAcc||trophyAcc.keysRef!==save.keys||trophyAcc.count>save.keys.length)trophyAcc=resetTrophyAcc();
-  const a=trophyAcc,keys=save.keys;
-  for(let k=a.count;k<keys.length;k++){
+  const a=trophyAcc,keys=save.keys,end=Math.min(keys.length,limit);
+  for(let k=a.count;k<end;k++){
     const m=cardSummary(keys[k]);
     a.tiers[m.tier]++;
     const pc=(a.places.get(m.place)??0)+1;a.places.set(m.place,pc);if(pc>a.placeMax)a.placeMax=pc;
@@ -88,7 +88,11 @@ function trophyStats(){
     if(m.tags.length>=3)a.gifted++;
     for(const [i,t] of m.tags){a.talents.add(i);if(t>=3)a.genius++;}
   }
-  a.count=keys.length;
+  a.count=end;
+  return a;
+}
+function trophyStats(){
+  const a=stepTrophyAcc();
   return {tiers:a.tiers,attr:a.attr,famous:a.famous,old:a.old,now:a.now,elders:a.elders,century:a.century,babies:a.babies,gifted:a.gifted,genius:a.genius,peak:a.peak,hex:a.hex,total:0,places:a.places.size,placeMax:a.placeMax,eraMin:Math.min(...a.eras),roles:a.roles.size,talents:a.talents.size};
 }
 function trophyStates(){
@@ -175,9 +179,22 @@ export function initTrophies() {
 byId('trophyButton').addEventListener('click',showTrophies);
 document.body.dataset.screen??=screen;
 trophyReady=true;
-const runInitialCheck=()=>checkTrophies(trophyFirstRun);
-if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(runInitialCheck,{timeout:800});
-else setTimeout(runInitialCheck,120);
+const warmInitialTrophies=deadline=>{
+  const start=performance.now();
+  if(!trophyAcc||trophyAcc.keysRef!==save.keys||trophyAcc.count>save.keys.length)trophyAcc=resetTrophyAcc();
+  while(trophyAcc.count<save.keys.length){
+    stepTrophyAcc(trophyAcc.count+24);
+    const left=deadline?.timeRemaining?deadline.timeRemaining():10-(performance.now()-start);
+    if(left<2||performance.now()-start>=10){
+      if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(warmInitialTrophies,{timeout:500});
+      else setTimeout(()=>warmInitialTrophies(),16);
+      return;
+    }
+  }
+  checkTrophies(trophyFirstRun);
+};
+if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(warmInitialTrophies,{timeout:800});
+else setTimeout(()=>warmInitialTrophies(),120);
 if(!save.draws&&!save.keys.length&&pending&&pending.tier>0&&!packKind(save.currentPack).famous){setPending(null);save.pending=null;createPending();}
 if(!save.sound){save.sound=true;storeSave();}
 document.addEventListener('keydown',event=>{if(event.key==='Tab')document.body.classList.add('kbd');});document.addEventListener('pointerdown',()=>document.body.classList.remove('kbd'));
