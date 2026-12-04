@@ -457,6 +457,13 @@ export function runPackSwap({ outKey, inKey, bigCanvas, trayCanvas, trayRect, fr
     time: a.time + (b.time - a.time) * e,
   });
   let started = false;
+  const trayEl = trayCanvas.closest('#tray');
+  let big = box(bigCanvas.getBoundingClientRect());
+  let trayBox = box(trayCanvas.getBoundingClientRect());
+  let lastScroll = trayEl ? trayEl.scrollLeft : 0;
+  let lastVw = innerWidth;
+  let lastVh = innerHeight;
+  const fromRect = box(trayRect);
   const frame = now => {
     if (swap3d.finish !== finish) return;
     if (session.screen !== 'home' || document.hidden || L.gl.isContextLost()) { finish(); return; }
@@ -464,14 +471,20 @@ export function runPackSwap({ outKey, inKey, bigCanvas, trayCanvas, trayRect, fr
       const T = swap3d.forceT ?? Math.min(1, (performance.now() - start) / total);
       const e = ease(T);
       const t = now / 1000;
-      const big = box(bigCanvas.getBoundingClientRect());
+      const curScroll = trayEl ? trayEl.scrollLeft : 0;
+      if (curScroll !== lastScroll || innerWidth !== lastVw || innerHeight !== lastVh) {
+        lastScroll = curScroll;
+        lastVw = innerWidth;
+        lastVh = innerHeight;
+        big = box(bigCanvas.getBoundingClientRect());
+        trayBox = box(trayCanvas.getBoundingClientRect());
+      }
       const bigAspect = big.w / big.h;
-      const trayBox = box(trayCanvas.getBoundingClientRect());
       const lift = trayCanvas.matches(':hover') ? 1 : 0;
       const side = Math.min(90, innerWidth * 0.18);
       clearOverlayLayer(L);
       drawOverlayPack(L, lerpRect(big, trayBox, e, -side), bigAspect + (0.75 - bigAspect) * e, lerpPose(bigPose(t), miniPose(t, toMini, lift), e, -1), outKey, true);
-      drawOverlayPack(L, lerpRect(box(trayRect), big, e, side), 0.75 + (bigAspect - 0.75) * e, lerpPose(miniPose(t, fromMini, 0), bigPose(t), e, 1), inKey, true);
+      drawOverlayPack(L, lerpRect(fromRect, big, e, side), 0.75 + (bigAspect - 0.75) * e, lerpPose(miniPose(t, fromMini, 0), bigPose(t), e, 1), inKey, true);
       L.canvas.style.filter = swapShadow(1 - e);
       if (!started) { started = true; L.canvas.hidden = false; onStart(); }
       if (T < 1) { requestAnimationFrame(frame); return; }

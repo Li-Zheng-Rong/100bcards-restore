@@ -160,27 +160,28 @@ function pityAfterPack(people) {
   }
 }
 
-function drawFromPack(key, state = save.drama, lv = save.level.lv) {
+function drawFromPack(key, state = save.drama, lv = save.level.lv, drawCtx = null) {
   const kind = packKind(key);
   if (kind.famous) return { person: drawFamousPack(kind), queue: state.queue.slice() };
   const baseWeights = pityWeights(kind.weights);
   const weights = urPityWeights(baseWeights, lv);
   const keepUR = weights !== baseWeights;
   if (kind.filter) return { person: availableWish(drawFiltered(kind, weights, lv, keepUR), new Set(save.wishHistory)), queue: state.queue.slice() };
-  const recentNames = new Set(save.keys.slice(-99).map(item => identityOf(Number(item.split(':')[0])).name));
+  const recentNames = drawCtx?.recentNames ?? new Set(save.keys.slice(-99).map(item => identityOf(Number(item.split(':')[0])).name));
+  const owned = drawCtx?.owned ?? ownedHistoricalStages(save.keys);
   if (!save.draws && !save.keys.length) {
     for (let i = 0; i < 12; i++) {
       const first = drawDramaticPack(state, save.wishHistory, [1, 0, 0, 0, 0], recentNames, new Set(), kind.groups);
       if (first.person.tier === 0) return first;
     }
   }
-  const got = drawDramaticPack(state, save.wishHistory, weights, recentNames, ownedHistoricalStages(save.keys), kind.groups, keepUR);
+  const got = drawDramaticPack(state, save.wishHistory, weights, recentNames, owned, kind.groups, keepUR);
   if (got.person.tier === 4 && Math.random() < 0.05) {
     const choices = [];
     for (const id of [1635859085, 4469487301]) {
       for (let n = 0; n < 8; n++) {
         const person = drawPerson(id);
-        if (!save.keys.includes(personKey(person))) { choices.push(person); break; }
+        if (!owned.has(personKey(person))) { choices.push(person); break; }
       }
     }
     if (choices.length) return { ...got, person: choices[Math.floor(Math.random() * choices.length)] };
@@ -209,13 +210,21 @@ function drawPackRest(first, queue, packKey) {
   };
   const rest = [];
   const prog = packPityProgress();
+  const drawCtx = {
+    owned: ownedHistoricalStages(save.keys),
+    recentNames: new Set(save.keys.slice(-99).map(item => identityOf(Number(item.split(':')[0])).name)),
+  };
   try {
     collectCard(first, queue);
+    drawCtx.owned.add(personKey(first));
+    drawCtx.recentNames.add(first.name);
     advancePackPity(prog, first.tier);
     for (let n = 1; n < total; n++) {
-      const next = drawFromPack(packKey, save.drama, prog.lv);
+      const next = drawFromPack(packKey, save.drama, prog.lv, drawCtx);
       const who = availableWish(next.person, new Set(save.wishHistory));
       collectCard(who, next.queue);
+      drawCtx.owned.add(personKey(who));
+      drawCtx.recentNames.add(who.name);
       advancePackPity(prog, who.tier);
       rest.push({ key: personKey(who), wishId: who.wishId, queue: next.queue, tier: who.tier });
     }

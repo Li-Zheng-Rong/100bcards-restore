@@ -544,9 +544,15 @@ const SPECIAL_PEOPLE={
   4469487301:{name:'唐纳多·约翰·特朗朴',latin:'Donuld Jon Trumpp',female:false,age:840,life:96*12,role:'交换货物的行商',attr:[96,118,104,176,74,142],tags:[['口才',4],['说服力',4],['感染力',3],['交易',3],['协商',3],['营造',3],['好胜心',3],['胆量',2],['抗压力',2]]},
 };
 for(const sp of Object.values(SPECIAL_PEOPLE))if(sp.latin)NAME_LATIN.set(sp.name,sp.latin);
+const identityCache=new Map();
 export function identityOf(id){
+  let got=identityCache.get(id);
+  if(got)return got;
   const base=baseIdentityOf(id),sp=SPECIAL_PEOPLE[id];
-  return sp?{...base,...(sp.name?{name:sp.name}:{}),...(sp.female!==undefined?{female:sp.female}:{}),life:sp.life,maxAge:sp.life}:base;
+  got=sp?{...base,...(sp.name?{name:sp.name}:{}),...(sp.female!==undefined?{female:sp.female}:{}),life:sp.life,maxAge:sp.life}:base;
+  if(identityCache.size>=256)identityCache.delete(identityCache.keys().next().value);
+  identityCache.set(id,got);
+  return got;
 }
 function specialSnapshot(p){
   const sp=SPECIAL_PEOPLE[p.id];if(!sp)return p;
@@ -888,8 +894,13 @@ export function lifespanSurvival(months){
   return clamp(survival,0,1);
 }
 
+const validKeyCache=new Set();
 export function validKey(key){
-  if(typeof key!=='string'||!/^\d{1,12}:\d{1,4}$/.test(key))return false;
+  if(typeof key!=='string')return false;
+  if(validKeyCache.has(key))return true;
+  if(!/^\d{1,12}:\d{1,4}$/.test(key))return false;
   const [id,age]=key.split(':').map(Number);
-  return supportedPersonId(id)&&age<122*12&&!retiredHistoricalIds.has(id);
+  const ok=supportedPersonId(id)&&age<122*12&&!retiredHistoricalIds.has(id);
+  if(ok&&validKeyCache.size<8192)validKeyCache.add(key);
+  return ok;
 }

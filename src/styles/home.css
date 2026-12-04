@@ -299,9 +299,9 @@ body:not(.kbd) .pouch:focus-visible { outline: none; }
   mix-blend-mode: normal;
   opacity: .5;
 }
-.hint { position: absolute; z-index: 6; left: 5%; top: 12%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #a7772f, 0 0 14px 5px #a7772f66; pointer-events: none; animation: hint 2.4s cubic-bezier(.5, 0, .3, 1) infinite; }
+.hint { position: absolute; z-index: 6; left: 5%; top: 12%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #a7772f, 0 0 14px 5px #a7772f66; pointer-events: none; animation: hint 2.4s cubic-bezier(.5, 0, .3, 1) infinite; will-change: transform, opacity; }
 .hint:before { content: ""; position: absolute; right: 50%; top: 50%; height: 2px; width: 54px; margin-top: -1px; background: linear-gradient(90deg, transparent, #a7772f); border-radius: 2px; transform-origin: 100% 50%; animation: hint-tail 2.4s cubic-bezier(.5, 0, .3, 1) infinite; }
-@keyframes hint { 0% { left: 5%; opacity: 0; } 12% { left: 5%; opacity: 1; } 70% { left: 94%; opacity: 1; } 84%, 100% { left: 94%; opacity: 0; } }
+@keyframes hint { 0% { transform: translateX(0); opacity: 0; } 12% { transform: translateX(0); opacity: 1; } 70% { transform: translateX(calc(var(--pack-w, 220px) * .89)); opacity: 1; } 84%, 100% { transform: translateX(calc(var(--pack-w, 220px) * .89)); opacity: 0; } }
 @keyframes hint-tail { 0%, 12% { transform: scaleX(0); } 40% { transform: scaleX(1); } 70% { transform: scaleX(.5); } 84%, 100% { transform: scaleX(0); } }
 .has-interacted .hint, .torn .hint { display: none; }
 .stage.opening .pack-shadow { animation-play-state: paused; }
@@ -428,7 +428,7 @@ body:not(.kbd) .pouch:focus-visible { outline: none; }
 /* ---------- 3D pack swap & chest flight overlays ---------- */
 .swap-layer { position: fixed; top: 0; bottom: 0; left: 50%; width: min(100vw, 760px); height: 100%; transform: translateX(-50%); z-index: 60; pointer-events: none; }
 .swap-layer[hidden] { display: none; }
-.chest-halo { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 59; pointer-events: none; border-radius: 50%; animation: halo-pulse .8s ease-in-out infinite alternate; }
+.chest-halo { position: fixed; left: 0; top: 0; width: 100px; height: 100px; z-index: 59; pointer-events: none; border-radius: 50%; will-change: transform, opacity; animation: halo-pulse .8s ease-in-out infinite alternate; }
 .chest-halo.t1 { background: radial-gradient(closest-side, #6fb0ffb0, #2f7bff40 55%, #2f7bff00); }
 .chest-halo.t2 { background: radial-gradient(closest-side, #d6b8ffc0, #8b4dff55 55%, #8b4dff00); }
 .chest-halo.t3 { background: radial-gradient(closest-side, #fff1b8d0, #ffb02e66 55%, #ff9f0a00); }

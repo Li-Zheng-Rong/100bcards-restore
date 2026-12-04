@@ -135,9 +135,16 @@ function chestLoopFrame(now) {
     return;
   }
   if (L) clearOverlayLayer(L);
+  const layoutSig = `${tray.scrollLeft}|${tray.children.length}|${save.currentPack}|${innerWidth}x${innerHeight}`;
+  for (const f of chestFx.flights) {
+    if (!f.targetCache || f.targetSig !== layoutSig) {
+      f.targetCache = chestTarget(f.key);
+      f.targetSig = layoutSig;
+    }
+  }
   for (const f of chestFx.flights.slice()) {
     const p = chestFly.forceP ?? Math.min(1, Math.max(0, (now - f.start) / CHEST_T));
-    const to = chestTarget(f.key);
+    const to = f.targetCache;
     const goal = to.pose(t);
     if (p >= 1) {
       chestFx.flights.splice(chestFx.flights.indexOf(f), 1);
@@ -173,8 +180,8 @@ function chestLoopFrame(now) {
     const k = Math.max(0, (p - 0.5) / 0.5);
     if (f.halo) {
       const s = r.w * (1.9 + f.tier * 0.25) * (p < 0.5 ? Math.min(1, p / 0.3) : 1 - 0.55 * k);
-      f.halo.style.transform = `translate(${r.x + r.w / 2 - s / 2}px,${r.y + r.h / 2 - s / 2}px)`;
-      f.halo.style.width = f.halo.style.height = s + 'px';
+      const scale = s / 100;
+      f.halo.style.transform = `translate3d(${(r.x + r.w / 2 - 50).toFixed(1)}px,${(r.y + r.h / 2 - 50).toFixed(1)}px,0) scale(${scale.toFixed(3)})`;
     }
     if (f.img) {
       const scale = 0.82 + 0.18 * Math.abs(Math.cos(TAU * chestOut(p)));

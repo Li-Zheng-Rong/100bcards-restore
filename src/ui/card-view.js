@@ -105,31 +105,31 @@ function fitCardText(force = false) {
   fitCardSig = sig;
   const last = content.lastElementChild;
   if (!last) return;
+  if (content.style.getPropertyValue('--card-font-scale')) content.style.removeProperty('--card-font-scale');
+  if (content.scrollHeight <= ch + 2) return;
   const limit = ch - (parseFloat(getComputedStyle(content).paddingBottom) || 0);
   const bottom = () => last.offsetTop + last.offsetHeight;
-  const setScale = step => card.style.setProperty('--card-font-scale', Math.max(0.66, step / 25));
-  if (card.style.getPropertyValue('--card-font-scale')) card.style.removeProperty('--card-font-scale');
-  if (bottom() <= limit + 2) return;
-  card.classList.add('measuring-text');
+  const setScale = step => content.style.setProperty('--card-font-scale', Math.max(0.66, step / 25));
+  content.classList.add('measuring-text');
   const nat = bottom();
   if (nat <= limit + 2) {
-    card.classList.remove('measuring-text');
+    content.classList.remove('measuring-text');
     return;
   }
-  let low = 16;
-  let high = 25;
-  const guess = Math.max(17, Math.min(24, Math.floor(25 * Math.sqrt(limit / Math.max(1, nat)))));
-  setScale(guess);
-  if (bottom() <= limit + 2) low = guess;
-  else high = guess;
-  while (high - low > 1) {
-    const step = Math.floor((low + high) / 2);
-    setScale(step);
-    if (bottom() <= limit + 2) low = step;
-    else high = step;
+  // Analytical first estimate (most vertical spacing & type scales linearly with --card-font-scale).
+  let step = Math.max(16, Math.min(24, Math.floor(25 * (limit / Math.max(1, nat)))));
+  setScale(step);
+  if (bottom() > limit + 2) {
+    while (step > 16) {
+      step -= 1;
+      setScale(step);
+      if (bottom() <= limit + 2) break;
+    }
+  } else if (step < 24) {
+    setScale(step + 1);
+    if (bottom() > limit + 2) setScale(step);
   }
-  setScale(low);
-  card.classList.remove('measuring-text');
+  content.classList.remove('measuring-text');
 }
 
 export function updateFavoriteButton(button, active) {
@@ -325,13 +325,12 @@ export function renderPerson(p, source, animate = false, cue = null) {
   card.inert = session.batchOpening;
   byId('favoriteButton').disabled = session.batchOpening;
   byId('shareRow').hidden = source !== 'binder' || isNamesakeCard(personKey(p));
-  if (card.style.getPropertyValue('--card-font-scale')) card.style.removeProperty('--card-font-scale');
   fitCardSig = '';
   favoriteState();
   counters();
   show('result');
   fitCardText(true);
-  if (!session.batchOpening) byId('personName').focus({ preventScroll: true });
+  if (!session.batchOpening && !reveal) byId('personName').focus({ preventScroll: true });
   setupTwinkles();
   ctaRow.classList.toggle('waiting', reveal);
   if (reveal) {
@@ -358,14 +357,14 @@ function tiltCard(event) {
   card.classList.add('tilting');
   card.style.setProperty('--ry', ((x - 0.5) * 13).toFixed(2) + 'deg');
   card.style.setProperty('--rx', ((0.5 - y) * 8).toFixed(2) + 'deg');
-  card.style.setProperty('--mx', (120 - x * 150).toFixed(1) + '%');
+  card.style.setProperty('--sheen-x', (42 - x * 76).toFixed(1) + '%');
 }
 
 function resetTilt() {
   if (!card.classList.contains('tilting')) return;
   card.classList.remove('tilting');
   card.classList.add('rest');
-  for (const name of ['--rx', '--ry', '--mx']) card.style.removeProperty(name);
+  for (const name of ['--rx', '--ry', '--sheen-x']) card.style.removeProperty(name);
   clearTimeout(restTimer);
   restTimer = setTimeout(() => card.classList.remove('rest'), 460);
 }
@@ -388,12 +387,13 @@ async function advanceResult(direction = -1) {
     session.onPrepareNext?.();
     return;
   }
+  const animateExit = !motion.matches && typeof card.animate === 'function';
+  const start = animateExit ? getComputedStyle(card).transform : '';
+  const exit = animateExit ? (direction * (innerWidth + card.offsetWidth)) / 2 : 0;
   cardStage.classList.add('advancing');
   sfx(session.revealQueue.length ? 'flip' : 'tick');
   try {
-    if (!motion.matches && typeof card.animate === 'function') {
-      const start = getComputedStyle(card).transform;
-      const exit = (direction * (innerWidth + card.offsetWidth)) / 2;
+    if (animateExit) {
       const slide = card.animate(
         [{ transform: start, opacity: 1 }, { transform: `translate3d(${exit}px,16px,0) rotate(${direction * 13}deg)`, opacity: 0 }],
         { duration: 220, easing: 'cubic-bezier(.18,.65,.37,1)', fill: 'forwards' },

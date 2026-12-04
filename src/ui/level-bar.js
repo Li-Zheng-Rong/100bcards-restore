@@ -219,8 +219,7 @@ function expBubble(item, src) {
     b.style.setProperty('--slot', i);
     if (b._owner) b._owner.gy = b._owner._baseTop - i * 37 - 15;
   });
-  void el.offsetWidth;
-  el.classList.add('in');
+  requestAnimationFrame(() => { if (el.isConnected) el.classList.add('in'); });
   item.el = el;
   item.stack = stack;
 }

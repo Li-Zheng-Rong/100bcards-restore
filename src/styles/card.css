@@ -84,10 +84,11 @@
 .rarity-frame { --stock: #d8cfbd; --stock2: #b9ae98; --foil: none; --slab: linear-gradient(160deg, #e4dccb, #cfc5b0); --edge: #f7f4ee; --edge2: #d6d0c4; }
 .rarity-frame.R { --stock: #3f73c9; --stock2: #234a94; --slab: linear-gradient(160deg, #4b82dc, #2a56a8); }
 .rarity-frame.SR { --stock: #7d52d0; --stock2: #4d2c96; --slab: linear-gradient(160deg, #8d62e0, #5631a6); }
-.rarity-frame.SSR { --stock: #e0ab3a; --stock2: #a9740f; --slab: linear-gradient(115deg, #a8720e, #f3cf68 22%, #fff3c2 36%, #d99f2a 52%, #f7dc86 70%, #a8720e) var(--mx) 0 / 260% 100%; }
-.rarity-frame.UR { --stock: #c9a6ff; --stock2: #7b5ad0; --slab: linear-gradient(115deg, #ff5fa2, #ffb74d 16%, #ffe76a 30%, #5fe3b0 46%, #56a8ff 62%, #b07bff 78%, #ff5fa2) var(--mx) 0 / 260% 100%; }
+.rarity-frame.SSR { --stock: #e0ab3a; --stock2: #a9740f; --slab: linear-gradient(115deg, #a8720e, #f3cf68 22%, #fff3c2 36%, #d99f2a 52%, #f7dc86 70%, #a8720e) 50% 0 / 260% 100%; }
+.rarity-frame.UR { --stock: #c9a6ff; --stock2: #7b5ad0; --slab: linear-gradient(115deg, #ff5fa2, #ffb74d 16%, #ffe76a 30%, #5fe3b0 46%, #56a8ff 62%, #b07bff 78%, #ff5fa2) 50% 0 / 260% 100%; }
 
-.card { --rx: 0deg; --ry: 0deg; --muted: #221b25a6; --card-font-scale: 1; container-type: inline-size; width: 100%; aspect-ratio: 1 / 2; position: relative; perspective: 1000px; touch-action: pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.card { --rx: 0deg; --ry: 0deg; --muted: #221b25a6; container-type: inline-size; width: 100%; aspect-ratio: 1 / 2; position: relative; perspective: 1000px; touch-action: pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.card .record-content { --card-font-scale: 1; }
 .card.UR { --card-h: 110cqi; }
 #personCard { z-index: 1; }
 #personCard.swiping { transform: translate3d(var(--swipe-x), var(--swipe-y), 0) rotate(var(--swipe-angle)); }
@@ -95,8 +96,9 @@
 
 .card-body { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(0deg) rotateY(0deg); animation: sway 9s ease-in-out infinite; }
 .card.tilting .card-body { animation: none; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .08s linear; }
-.card.rest .card-body { animation: none; transition: transform .45s var(--ease), --mx .45s; --mx: 130%; }
-@keyframes sway { 0%, 42%, 100% { transform: rotateX(0deg) rotateY(0deg); --mx: 130%; } 58% { transform: rotateX(2deg) rotateY(-8deg); --mx: 80%; } 80% { transform: rotateX(-1.5deg) rotateY(8deg); --mx: 5%; } }
+.card.rest .card-body { animation: none; transition: transform .45s var(--ease); }
+@keyframes sway { 0%, 42%, 100% { transform: rotateX(0deg) rotateY(0deg); } 58% { transform: rotateX(2deg) rotateY(-8deg); } 80% { transform: rotateX(-1.5deg) rotateY(8deg); } }
+@keyframes sway-sheen { 0%, 42%, 100% { transform: translateX(42%); } 58% { transform: translateX(10%); } 80% { transform: translateX(-34%); } }
 
 .card-body > .edge, .card-inner, .card-back { border-radius: 13px; }
 .card-body > .edge { position: absolute; inset: 0; background: #f6f3ec; transform: translateZ(var(--z)); }
@@ -116,24 +118,22 @@
 .card-inner:after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 -90%;
   z-index: 5;
   pointer-events: none;
   border-radius: inherit;
   background: linear-gradient(112deg, transparent 32%, #ffffff40 44%, #ffffff10 50%, transparent 57%) no-repeat;
-  background-size: 280% 100%;
-  background-position: var(--mx) 0;
+  animation: sway-sheen 9s ease-in-out infinite;
+  will-change: transform;
 }
+.card.tilting .card-inner:after { animation: none; transform: translateX(var(--sheen-x, 42%)); transition: transform .08s linear; }
+.card.rest .card-inner:after { animation: none; transform: translateX(42%); transition: transform .45s var(--ease); }
 .card.SSR .card-inner:after {
   background: linear-gradient(112deg, transparent 32%, #ffffff59 44%, #ffffff14 50%, transparent 57%) no-repeat, repeating-linear-gradient(58deg, #ffffff00 0 3px, #ffffff17 3px 4px, #ffffff00 4px 7px);
-  background-size: 280% 100%, auto;
-  background-position: var(--mx) 0, 0 0;
   mix-blend-mode: normal;
 }
 .card.UR .card-inner:after {
   background: linear-gradient(112deg, transparent 30%, #ff7ab866 38%, #ffd36e73 42%, #7ff0c473 46%, #7ab8ff73 50%, #c08bff66 54%, transparent 62%) no-repeat, repeating-linear-gradient(58deg, #ff7ab814 0 10px, #7ab8ff14 10px 20px) !important;
-  background-size: 250% 100%, auto !important;
-  background-position: var(--mx) 0, 0 0;
   mix-blend-mode: normal;
 }
 
@@ -309,28 +309,27 @@
 .card .tag-row .ability-tag, #dialogBody .all-tags .ability-tag { font-size: inherit; padding-inline: .22em; gap: .24em; }
 .card .tag-row .ability-tag span, #dialogBody .all-tags .ability-tag span { font-size: inherit; letter-spacing: normal; white-space: nowrap; text-overflow: ellipsis; }
 
-/* Adaptive card font scaling (--card-font-scale) */
-.card .serial { font-size: calc(clamp(6.5px, 2.8cqi, 9px) * var(--card-font-scale)); }
-.card .name-grade { font-size: calc(clamp(14px, 6.4cqi, 21px) * var(--card-font-scale)); }
-.card .record h2, .card .card-score { font-size: calc(clamp(18px, 8.6cqi, 28px) * var(--card-font-scale)); }
-.card .origin { font-size: calc(clamp(9.5px, 3.95cqi, 12px) * var(--card-font-scale)); }
-.card .life dt, .card .tags-heading { font-size: calc(clamp(8px, 3.3cqi, 10px) * var(--card-font-scale)); }
-.card .life dd { font-size: calc(clamp(9.5px, 4.15cqi, 13px) * var(--card-font-scale)); white-space: normal; }
-.card .origin, .card .life dt, .card .life dd { overflow-wrap: anywhere; }
-.card .life-rank-trigger { max-width: 100%; }
-.card .wish { font-size: calc(clamp(10px, 4.2cqi, 12.5px) * var(--card-font-scale)); }
-.card .radar-label { font-size: calc(clamp(8.5px, 3.7cqi, 11px) * var(--card-font-scale)); }
-.card .no-rare { font-size: calc(clamp(9.5px, 3.9cqi, 11.5px) * var(--card-font-scale)); }
-.card .ability-more { font-size: calc(clamp(10.5px, 4.5cqi, 14px) * var(--card-font-scale)); white-space: normal; overflow-wrap: anywhere; }
+/* Adaptive card font scaling (--card-font-scale scoped to .record-content) */
+.card .record-content .name-grade { font-size: calc(clamp(14px, 6.4cqi, 21px) * var(--card-font-scale)); }
+.card .record-content h2, .card .record-content .card-score { font-size: calc(clamp(18px, 8.6cqi, 28px) * var(--card-font-scale)); }
+.card .record-content .origin { font-size: calc(clamp(9.5px, 3.95cqi, 12px) * var(--card-font-scale)); }
+.card .record-content .life dt, .card .record-content .tags-heading { font-size: calc(clamp(8px, 3.3cqi, 10px) * var(--card-font-scale)); }
+.card .record-content .life dd { font-size: calc(clamp(9.5px, 4.15cqi, 13px) * var(--card-font-scale)); white-space: normal; }
+.card .record-content .origin, .card .record-content .life dt, .card .record-content .life dd { overflow-wrap: anywhere; }
+.card .record-content .life-rank-trigger { max-width: 100%; }
+.card .record-content .wish { font-size: calc(clamp(10px, 4.2cqi, 12.5px) * var(--card-font-scale)); }
+.card .record-content .radar-label { font-size: calc(clamp(8.5px, 3.7cqi, 11px) * var(--card-font-scale)); }
+.card .record-content .no-rare { font-size: calc(clamp(9.5px, 3.9cqi, 11.5px) * var(--card-font-scale)); }
+.card .record-content .ability-more { font-size: calc(clamp(10.5px, 4.5cqi, 14px) * var(--card-font-scale)); white-space: normal; overflow-wrap: anywhere; }
 .card .record-content { padding-top: calc(3cqi * var(--card-font-scale)); }
-.card .origin, .card .attributes { margin-top: calc(1.6cqi * var(--card-font-scale)); }
-.card .life { margin-top: calc(3.2cqi * var(--card-font-scale)); }
-.card .life div { padding-block: calc(2cqi * var(--card-font-scale)) calc(1.8cqi * var(--card-font-scale)); }
-.card .life-line { margin-top: calc(2.6cqi * var(--card-font-scale)); }
-.card .wish { margin-top: calc(3cqi * var(--card-font-scale)); }
-.card .tags-heading { margin-top: calc(2.4cqi * var(--card-font-scale)); }
-.card .tag-row { margin-top: calc(2cqi * var(--card-font-scale)); }
-.card.measuring-text .attributes { flex-grow: 0; }
+.card .record-content .origin, .card .record-content .attributes { margin-top: calc(1.6cqi * var(--card-font-scale)); }
+.card .record-content .life { margin-top: calc(3.2cqi * var(--card-font-scale)); }
+.card .record-content .life div { padding-block: calc(2cqi * var(--card-font-scale)) calc(1.8cqi * var(--card-font-scale)); }
+.card .record-content .life-line { margin-top: calc(2.6cqi * var(--card-font-scale)); }
+.card .record-content .wish { margin-top: calc(3cqi * var(--card-font-scale)); }
+.card .record-content .tags-heading { margin-top: calc(2.4cqi * var(--card-font-scale)); }
+.card .record-content .tag-row { margin-top: calc(2cqi * var(--card-font-scale)); }
+.record-content.measuring-text .attributes { flex-grow: 0; }
 
 /* ---------- SSR twinkles, UR motes & foil skin ---------- */
 .twinkles { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; border-radius: inherit; }

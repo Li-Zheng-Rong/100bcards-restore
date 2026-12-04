@@ -49,11 +49,14 @@ export function clearMouthFx() {
   mouthRects = null;
   const c = byId('ribbons');
   if (!c) return;
-  const ctx = c.getContext('2d');
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.clearRect(0, 0, c.width, c.height);
-  c.width = c.height = 1;
+  if (c.width > 1 || c.height > 1) {
+    const ctx = c.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, c.width, c.height);
+    c.width = c.height = 1;
+  }
+  c.hidden = true;
 }
 
 export function showPackFallback() {
@@ -145,6 +148,7 @@ function sizePack3d(force = false) {
   const h = Math.round(c.clientHeight * dpr);
   if (!w || !h) return;
   pack3d.sizeDirty = false;
+  c.parentElement?.style.setProperty('--pack-w', Math.round(c.clientWidth / 1.7) + 'px');
   if (c.width !== w || c.height !== h) {
     c.width = w;
     c.height = h;
@@ -204,6 +208,17 @@ function drawPack3d(now) {
 
 function drawMouthLight(now) {
   const c = byId('ribbons');
+  const dt = Math.min(0.05, Math.max(0, (now - moteLast) / 1000));
+  moteLast = now;
+  if (motion.matches || (session.progress <= 0 && !motes.length)) {
+    if (mouthRects) {
+      c.getContext('2d').clearRect(0, 0, mouthRects.w, mouthRects.h);
+      mouthRects = null;
+    }
+    if (!c.hidden) c.hidden = true;
+    return;
+  }
+  if (c.hidden) c.hidden = false;
   const ctx = c.getContext('2d');
   const pouchEl = byId('pouch');
   if (!mouthRects || c.width <= 1 || c.height <= 1) {
@@ -217,12 +232,6 @@ function drawMouthLight(now) {
   const { w, h, x: px, y: py, pw, ph } = mouthRects;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const dt = Math.min(0.05, Math.max(0, (now - moteLast) / 1000));
-  moteLast = now;
-  if (motion.matches || (session.progress <= 0 && !motes.length)) {
-    mouthRects = null;
-    return;
-  }
   const colors = MOUTH_COLORS[glowTier()];
   const burst = pack3d.flyStart ? Math.min(1, (now - pack3d.flyStart) / 420) : 0;
   const eb = 1 - Math.pow(1 - burst, 3);

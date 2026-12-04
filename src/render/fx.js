@@ -35,7 +35,7 @@ export let fxHooks = [];
 export const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export function sizeFx() {
-  fxDpr = renderDpr();
+  fxDpr = Math.min(renderDpr(), 1.5);
   const w = Math.max(1, Math.round(innerWidth * fxDpr));
   const h = Math.max(1, Math.round(innerHeight * fxDpr));
   if (fx.width !== w || fx.height !== h) {

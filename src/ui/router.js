@@ -71,8 +71,10 @@ export function show(target) {
   updateSharedDock(target);
   if (target !== previous) {
     if (window.scrollY) window.scrollTo(0, 0);
-    const nextScroll = tabScroll[target] ?? 0;
-    if (mainViewport.scrollTop !== nextScroll) mainViewport.scrollTop = nextScroll;
+    if (Object.prototype.hasOwnProperty.call(tabIds, target)) {
+      const nextScroll = tabScroll[target] ?? 0;
+      if (mainViewport.scrollTop !== nextScroll) mainViewport.scrollTop = nextScroll;
+    }
   }
   if (target === 'home') wakePack();
   kickMini();
