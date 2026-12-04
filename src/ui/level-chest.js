@@ -4,7 +4,7 @@ import { motion, sfx } from '../audio/synth.js';
 import { RARITIES } from '../core/population.js';
 import { LEVEL_CELLS, LEVEL_CHARGE, applyLevel, levelWeights, save, storeSave } from '../core/storage.js';
 import { DOT_COLORS, TIER_COLORS, bubble, clearMouthFx, clearOwnedFx, clearTransientFx, easeInOut, emit, flash, fxHooks, fxRaf, fxRunning, mote, ring, ripples, sizeFx, startFx, withChestEffectOwner } from '../render/fx.js';
-import { acquireOverlayLayer, bigPose, clearOverlayLayer, drawOverlayPack, hideOverlayLayer, kickMini, labelWarmTimer, miniPack, miniPose, mobileRender, pack3d, packThumb, swap3d, swapShadow, wakePack } from '../render/pack3d.js';
+import { acquireOverlayLayer, bigPose, clearOverlayLayer, drawOverlayPack, hideOverlayLayer, kickMini, labelWarmTimer, miniPack, miniPose, mobileRender, pack3d, packThumb, prewarmMiniPack, swap3d, swapShadow, wakePack } from '../render/pack3d.js';
 import { TAU, mixHex } from '../render/portraits.js';
 import { fitDock } from './bootstrap.js';
 import { dialog, openDialog, resultSource, screen, updateBaseBatchButton } from './interface.js';
@@ -408,12 +408,20 @@ function chestLaunch(key){
   const flight={key,tier,halo:null,img:null,start:performance.now(),from};
   chestWithFx(flight,()=>{emit(cx,cr.y+cr.height*.4,20+tier*14,{colors:DOT_COLORS[tier],angle:-Math.PI/2,spread:1.6,speed:[60,240+tier*60],life:[.5,1.1],size:[1.2,3.2],gravity:260,drag:1.8});
   if(tier)ripples(cx,cr.y+cr.height/2,TIER_COLORS[tier],tier,30+tier*12,.6,.1);});
-  if(key!==save.currentPack&&!tray.querySelector(`[data-pack="${CSS.escape(key)}"]`))renderTray(); // a new kind gets its (still empty) slot now
+  if(key!==save.currentPack){
+    if(!tray.querySelector(`[data-pack="${CSS.escape(key)}"]`))renderTray(); // a new kind gets its (still empty) slot now
+    const slot=tray.querySelector(`[data-pack="${CSS.escape(key)}"]`);
+    if(slot){
+      const trRect=tray.getBoundingClientRect(),sr=slot.getBoundingClientRect();
+      if(sr.left<trRect.left||sr.right>trRect.right)slot.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
+      prewarmMiniPack(slot.querySelector('canvas'),!chestFx.flights.length);
+    }
+  }
   const L=motion.matches?null:chestLayer();
   if(motion.matches){chestReleaseFlight(flight);chestLand(key,chestTarget(key),tier);chestIdle();return;}
   if(L)L.canvas.hidden=false;
   let img=null;if(!L){img=document.createElement('img');img.className='chest-flight';img.alt='';img.src=packThumb(key);document.body.appendChild(img);}
-  const n=chestFx.flights.length,mw=Math.min(170,innerWidth*.44),off=(n%3-1)*mw*.35; // packs in the air at once spread out a little
+  const n=chestFx.flights.length,mw=Math.min(170,innerWidth*.44),off=([0,-1,1][n%3])*mw*.35; // packs in the air at once spread out around center
   let halo=null;if(tier){halo=document.createElement('i');halo.className='chest-halo t'+tier;document.body.appendChild(halo);}
   Object.assign(flight,{halo,img,start:performance.now(),mid:{x:innerWidth/2-mw/2+off,y:from.y+from.h+18+(n%2)*12,w:mw,h:mw/.75},side:n%2?-1:1});
   chestFx.flights.push(flight);

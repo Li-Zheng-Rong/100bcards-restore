@@ -469,6 +469,7 @@ export function initPack3d(){
     pack3d.tex=[gl.createTexture(),gl.createTexture(),earthTex];
     pack3d.gl=gl;pack3d.canvas=canvas;pack3d.ok=true;pack3d.sizeDirty=true;
     paintPackTextures();
+    if(!canvas._resizeBound&&typeof ResizeObserver==='function'){canvas._resizeBound=true;new ResizeObserver(()=>markPackLayoutDirty()).observe(canvas);}
     if(!canvas._recoverBound){canvas._recoverBound=true;canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pack3d.ok=false;showPackFallback();});canvas.addEventListener('webglcontextrestored',()=>{if(initPack3d()){hidePackFallback();wakePack();}});}
     return true;
   }catch(error){pack3d.ok=false;return false;}
@@ -520,10 +521,11 @@ function sizePack3d(force=false){
   if(!pack3d.ok)return;
   const c=pack3d.canvas;
   if(!force&&!pack3d.sizeDirty&&c.width&&c.height)return;
-  pack3d.sizeDirty=false;
   const dpr=Math.min(window.devicePixelRatio||1,2);
   const w=Math.round(c.clientWidth*dpr),h=Math.round(c.clientHeight*dpr);
-  if(w&&h&&(c.width!==w||c.height!==h)){c.width=w;c.height=h;}
+  if(!w||!h)return;
+  pack3d.sizeDirty=false;
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
 }
 export function markPackLayoutDirty(){pack3d.sizeDirty=true;mouthRects=null;}
 function drawPack3d(now){
@@ -698,31 +700,66 @@ export function invalidateOverlayTextures(){
   overlayGl.texCache.clear();
   for(const item of miniPack.items)item.drawnAt=0;
 }
+function syncOverlaySize(L){
+  const c=L.canvas;
+  const cr=c.hidden?null:c.getBoundingClientRect();
+  const cw=cr&&cr.width>0?cr.width:(document.documentElement.clientWidth||innerWidth);
+  const ch=cr&&cr.height>0?cr.height:(document.documentElement.clientHeight||innerHeight);
+  const dpr=Math.min(2,devicePixelRatio||1);
+  const w=Math.max(1,Math.round(cw*dpr)),h=Math.max(1,Math.round(ch*dpr));
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+  L.frameBox={x:cr&&cr.width>0?cr.x:0,y:cr&&cr.height>0?cr.y:0,w:cw,h:ch};
+}
 export function acquireOverlayLayer(filter=''){
   const L=ensureOverlayGl();
   if(!L)return null;
-  const dpr=Math.min(2,devicePixelRatio||1),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
-  if(L.canvas.width!==w||L.canvas.height!==h){L.canvas.width=w;L.canvas.height=h;}
+  syncOverlaySize(L);
   L.canvas.style.filter=filter;
   return L;
 }
 export function clearOverlayLayer(L){
-  L.gl.viewport(0,0,L.canvas.width,L.canvas.height);
-  L.gl.clear(L.gl.COLOR_BUFFER_BIT|L.gl.DEPTH_BUFFER_BIT);
+  syncOverlaySize(L);
+  const gl=L.gl;
+  gl.viewport(0,0,gl.drawingBufferWidth||L.canvas.width,gl.drawingBufferHeight||L.canvas.height);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
 }
 export function drawOverlayPack(L,rect,aspect,pose,key,hiRes=true){
-  const {gl,u,canvas}=L,dpr=canvas.width/innerWidth;
+  const {gl,u,canvas}=L;
+  const box=L.frameBox||{x:0,y:0,w:document.documentElement.clientWidth||innerWidth,h:document.documentElement.clientHeight||innerHeight};
+  const bw=gl.drawingBufferWidth||canvas.width,bh=gl.drawingBufferHeight||canvas.height;
+  const sx=bw/Math.max(1,box.w),sy=bh/Math.max(1,box.h);
   const [front,back]=overlayTexFor(L,key,hiRes);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,front);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,back);
-  const {yaw,pitch,roll}=pose,cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
+  const {yaw,pitch,roll}=pose,cy=Math.cos(yaw),sy2=Math.sin(yaw),cx=Math.cos(pitch),sx2=Math.sin(pitch),cz=Math.cos(roll),sz=Math.sin(roll);
   gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.viewport(Math.round(rect.x*dpr),Math.round(canvas.height-(rect.y+rect.h)*dpr),Math.max(1,Math.round(rect.w*dpr)),Math.max(1,Math.round(rect.h*dpr)));
-  gl.uniformMatrix3fv(u.uM,false,[cy*cz+sy*sx*sz,cx*sz,-sy*cz+cy*sx*sz,-cy*sz+sy*sx*cz,cx*cz,sy*sz+cy*sx*cz,sy*cx,-sx,cy*cx]);
+  gl.viewport(Math.round((rect.x-box.x)*sx),Math.round(bh-(rect.y+rect.h-box.y)*sy),Math.max(1,Math.round(rect.w*sx)),Math.max(1,Math.round(rect.h*sy)));
+  gl.uniformMatrix3fv(u.uM,false,[cy*cz+sy2*sx2*sz,cx*sz,-sy2*cz+cy*sx2*sz,-cy*sz+sy2*sx2*cz,cx*cz,sy2*sz+cy*sx2*cz,sy2*cx,-sx2,cy*cx]);
   gl.uniform1f(u.uAspect,aspect);gl.uniform1f(u.uTear,0);gl.uniform1f(u.uKappa,.55);gl.uniform1f(u.uScale,pose.scale);gl.uniform1f(u.uTime,pose.time);
   gl.uniform3f(u.uGlow,0,0,0);gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);
   gl.uniform1f(u.uSpin,packSpin(key));
   gl.drawElements(gl.TRIANGLES,L.indexCount,gl.UNSIGNED_SHORT,0);
+}
+export function prewarmMiniPack(canvas,allowWebgl=false){
+  if(!canvas)return;
+  const item=[...miniPack.items].find(m=>m.canvas===canvas);
+  if(!item)return;
+  const w=Math.round(canvas.clientWidth*2),h=Math.round(canvas.clientHeight*2);
+  if(!w||!h||(item.drawnAt===w&&!item.fallback))return;
+  const kept=cacheGet(miniCache,item.key+'|'+item.phase+'|'+w);
+  if(kept){
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+    item.ctx.clearRect(0,0,canvas.width,canvas.height);item.ctx.drawImage(kept,0,0);
+    item.fallback=false;item.drawnAt=w;return;
+  }
+  if(allowWebgl){
+    const L=ensureOverlayGl();
+    if(L){drawMini(L,item,(item.phase*1.3+.6)*1000);item.fallback=false;item.drawnAt=w;return;}
+  }
+  const img=new Image(),key=item.key;
+  item.fallback=true;item.drawnAt=0;
+  img.onload=()=>{if(canvas.isConnected&&item.key===key&&key===canvas.dataset.mini&&item.fallback){if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}item.ctx.clearRect(0,0,canvas.width,canvas.height);item.ctx.drawImage(img,canvas.width*.10,canvas.height*.05,canvas.width*.8,canvas.height*.9);}};
+  img.src=packThumb(key);
 }
 export function hideOverlayLayer(){
   if(overlayGl.canvas){overlayGl.canvas.hidden=true;overlayGl.canvas.style.filter='';overlayGl.canvas.width=overlayGl.canvas.height=1;}
