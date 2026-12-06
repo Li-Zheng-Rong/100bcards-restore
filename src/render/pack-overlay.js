@@ -255,7 +255,25 @@ function drawMini(L, item, now) {
   keep.width = c.width;
   keep.height = c.height;
   keep.getContext('2d').drawImage(c, 0, 0);
-  cachePut(miniCache, `${item.key}|${item.phase}|${c.width}`, keep, mobileRender ? 24 : 48);
+  cachePut(miniCache, `${item.key}|${item.phase}|${c.width}`, keep, mobileRender ? 48 : 96);
+}
+
+function drawMiniThumb(item, w, h) {
+  const c = item.canvas;
+  const key = item.key;
+  const sig = `${key}|${w}`;
+  item.fallback = true;
+  if (item.thumbSig === sig) return;
+  item.thumbSig = sig;
+  const img = new Image();
+  img.onload = () => {
+    if (c.isConnected && item.key === key && key === c.dataset.mini && item.fallback) {
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      item.ctx.clearRect(0, 0, c.width, c.height);
+      item.ctx.drawImage(img, c.width * 0.10, c.height * 0.05, c.width * 0.8, c.height * 0.9);
+    }
+  };
+  img.src = packThumb(key);
 }
 
 export function prewarmMiniPack(canvas, allowWebgl = false) {
@@ -271,6 +289,7 @@ export function prewarmMiniPack(canvas, allowWebgl = false) {
     item.ctx.clearRect(0, 0, canvas.width, canvas.height);
     item.ctx.drawImage(kept, 0, 0);
     item.fallback = false;
+    item.thumbSig = '';
     item.drawnAt = w;
     return;
   }
@@ -279,22 +298,26 @@ export function prewarmMiniPack(canvas, allowWebgl = false) {
     if (L) {
       drawMini(L, item, (item.phase * 1.3 + 0.6) * 1000);
       item.fallback = false;
+      item.thumbSig = '';
       item.drawnAt = w;
       return;
     }
   }
-  const img = new Image();
-  const key = item.key;
-  item.fallback = true;
   item.drawnAt = 0;
-  img.onload = () => {
-    if (canvas.isConnected && item.key === key && key === canvas.dataset.mini && item.fallback) {
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      item.ctx.clearRect(0, 0, canvas.width, canvas.height);
-      item.ctx.drawImage(img, canvas.width * 0.10, canvas.height * 0.05, canvas.width * 0.8, canvas.height * 0.9);
-    }
-  };
-  img.src = packThumb(key);
+  drawMiniThumb(item, w, h);
+}
+
+export function prewarmVisibleMinis(container) {
+  if (!container) return;
+  const left = container.scrollLeft - 64;
+  const right = container.scrollLeft + container.clientWidth + 64;
+  for (const slot of container.children) {
+    const sl = slot.offsetLeft;
+    const sr = sl + slot.offsetWidth;
+    if (sr < left || sl > right) continue;
+    const canvas = slot.querySelector('canvas');
+    if (canvas) prewarmMiniPack(canvas, false);
+  }
 }
 
 const miniSeen = new WeakMap();
@@ -302,7 +325,7 @@ const miniWatch = 'IntersectionObserver' in window
   ? new IntersectionObserver(entries => {
     for (const e of entries) miniSeen.set(e.target, e.isIntersecting);
     kickMini();
-  })
+  }, { rootMargin: '240px' })
   : null;
 
 export function kickMini() {
@@ -331,18 +354,23 @@ function miniLoop() {
     if (item.drawnAt === w && w) continue;
     if (c.offsetParent === null || !w) { left = true; continue; }
     const kept = cacheGet(miniCache, `${item.key}|${item.phase}|${w}`);
+    const h = Math.round(c.clientHeight * 2);
     if (kept) {
-      if (c.width !== w) { c.width = w; c.height = Math.round(c.clientHeight * 2); }
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
       item.ctx.clearRect(0, 0, c.width, c.height);
       item.ctx.drawImage(kept, 0, 0);
       item.fallback = false;
+      item.thumbSig = '';
     } else if (performance.now() < miniInputUntil) {
+      drawMiniThumb(item, w, h);
       clearTimeout(miniInputTimer);
       miniInputTimer = setTimeout(kickMini, Math.ceil(miniInputUntil - performance.now()) + 1);
       continue;
     } else if (overlayBusy()) {
+      drawMiniThumb(item, w, h);
       continue;
     } else if (rendered > 0 && performance.now() - start >= budget) {
+      drawMiniThumb(item, w, h);
       more = true;
       continue;
     } else {
@@ -351,19 +379,9 @@ function miniLoop() {
       if (L) {
         drawMini(L, item, (item.phase * 1.3 + 0.6) * 1000);
         item.fallback = false;
+        item.thumbSig = '';
       } else {
-        const img = new Image();
-        const key = item.key;
-        const h = Math.round(c.clientHeight * 2);
-        item.fallback = true;
-        img.onload = () => {
-          if (c.isConnected && item.key === key && key === c.dataset.mini && item.fallback) {
-            if (c.width !== w) { c.width = w; c.height = h; }
-            item.ctx.clearRect(0, 0, c.width, c.height);
-            item.ctx.drawImage(img, c.width * 0.10, c.height * 0.05, c.width * 0.8, c.height * 0.9);
-          }
-        };
-        img.src = packThumb(key);
+        drawMiniThumb(item, w, h);
       }
     }
     item.drawnAt = w;

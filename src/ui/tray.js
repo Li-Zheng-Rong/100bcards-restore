@@ -4,7 +4,7 @@ import { motion, sfx } from '../audio/synth.js';
 import { packCards, packKind } from '../core/packs.js';
 import { save, storeSave } from '../core/storage.js';
 import { warmPackLabels } from '../render/pack-label.js';
-import { isMiniInputBusy, kickMini, miniPack, mountMiniPack, runPackSwap, swap3d, unmountMiniPack } from '../render/pack-overlay.js';
+import { isMiniInputBusy, kickMini, miniPack, mountMiniPack, prewarmVisibleMinis, runPackSwap, swap3d, unmountMiniPack } from '../render/pack-overlay.js';
 import { pack3d, paintPackTextures, wakePack } from '../render/pack-stage.js';
 import { session } from '../state/session.js';
 import { byId } from '../utils/dom.js';
@@ -116,6 +116,7 @@ export function initTray() {
   window.addEventListener('pointerup', finishTrayDrag);
   window.addEventListener('pointercancel', finishTrayDrag);
   tray.addEventListener('lostpointercapture', finishTrayDrag);
+  tray.addEventListener('scroll', () => prewarmVisibleMinis(tray), { passive: true });
   window.addEventListener('blur', () => finishTrayDrag());
 
   tray.addEventListener('click', event => {

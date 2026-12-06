@@ -167,7 +167,8 @@ function drawPack3d(now) {
   const still = motion.matches;
   const target = session.grip || session.progress > 0 || session.opening || session.batchOpening ? 1 : 0;
   pack3d.face += (target - pack3d.face) * (still ? 1 : 1 - Math.exp(-dt * 11));
-  pack3d.spin *= still ? 0 : Math.exp(-dt * 3.4);
+  const spinRate = session.opening || session.batchOpening ? 5.6 : 3.4;
+  pack3d.spin *= still ? 0 : Math.exp(-dt * spinRate);
   if (pack3d.spin < 0.001) pack3d.spin = 0;
   const loose = 1 - pack3d.face;
   const yaw = (still ? 0 : 0.44 * Math.sin(t * 0.85)) * loose - 6.2 * pack3d.spin * pack3d.spin;
@@ -326,7 +327,7 @@ function packFrame(now) {
   pack3d.raf = 0;
   if (session.screen !== 'home' || document.hidden) return;
   const stageEl = byId('stage');
-  const idle = session.progress <= 0 && !session.grip && !session.batchOpening && !motes.length && !stageEl.classList.contains('opening') && !stageEl.classList.contains('swapping');
+  const idle = session.progress <= 0 && !session.grip && !session.opening && !session.batchOpening && !motes.length && !stageEl.classList.contains('opening') && !stageEl.classList.contains('swapping') && pack3d.spin <= 0;
   if (!idle || !pack3d.active) pack3d.active = now;
   if (idle && now - (pack3d.drawn ?? 0) < 40) {
     pack3d.raf = requestAnimationFrame(packFrame);

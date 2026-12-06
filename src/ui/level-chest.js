@@ -7,7 +7,7 @@ import { save, storeSave } from '../core/storage.js';
 import { TAU } from '../render/canvas-utils.js';
 import { DOT_COLORS, TIER_COLORS, clearOwnedFx, emit, flash, ripples, withChestEffectOwner } from '../render/fx.js';
 import { packThumb } from '../render/pack-label.js';
-import { acquireOverlayLayer, bigPose, clearOverlayLayer, drawOverlayPack, hideOverlayLayer, kickMini, miniPack, miniPose, prewarmMiniPack, swapShadow } from '../render/pack-overlay.js';
+import { acquireOverlayLayer, bigPose, clearOverlayLayer, drawOverlayPack, hideOverlayLayer, kickMini, miniPack, miniPose, prewarmMiniPack, prewarmVisibleMinis, swapShadow } from '../render/pack-overlay.js';
 import { pack3d } from '../render/pack-stage.js';
 import { session } from '../state/session.js';
 import { dialog } from './dialog.js';
@@ -81,15 +81,20 @@ function isSlotInTrayView(slot) {
 
 function scrollTrayToSlot(slot) {
   if (!slot || tray.scrollWidth <= tray.clientWidth) return;
-  const margin = 16;
+  const margin = 20;
   const left = slot.offsetLeft;
   const right = left + slot.offsetWidth;
   const viewLeft = tray.scrollLeft + margin;
   const viewRight = tray.scrollLeft + tray.clientWidth - margin;
+  let nextLeft = tray.scrollLeft;
   if (left < viewLeft) {
-    tray.scrollLeft = Math.max(0, left - margin);
+    nextLeft = Math.max(0, left - margin);
   } else if (right > viewRight) {
-    tray.scrollLeft = Math.min(tray.scrollWidth - tray.clientWidth, right + margin - tray.clientWidth);
+    nextLeft = Math.min(tray.scrollWidth - tray.clientWidth, right + margin - tray.clientWidth);
+  }
+  if (nextLeft !== tray.scrollLeft) {
+    tray.scrollLeft = nextLeft;
+    prewarmVisibleMinis(tray);
   }
 }
 

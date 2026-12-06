@@ -547,13 +547,61 @@ function endGrip(event) {
   else springBack();
 }
 
+function waitForPackSettle({ minFrames = 1, isStillActive, onReady }) {
+  cancelMultiStart();
+  if (!pack3d.ok || motion.matches) pack3d.spin = 0;
+  pack3d.face = 1;
+  pack3d.flyStart = 0;
+  pack3d.fly = 0;
+  pack3d.last = performance.now();
+  markPackLayoutDirty();
+  clearMouthFx();
+  setTear(0);
+  wakePack();
+  const startedAt = performance.now();
+  let frames = 0;
+  let snapped = false;
+  const step = () => {
+    multiStartRaf = 0;
+    if (!isStillActive()) {
+      recoverPackInput();
+      return;
+    }
+    frames++;
+    const timedOut = performance.now() - startedAt > 1100;
+    if (frames < minFrames || (!timedOut && pack3d.ok && !motion.matches && pack3d.spin > 0.025)) {
+      multiStartRaf = requestAnimationFrame(step);
+      return;
+    }
+    if (!snapped && pack3d.spin > 0) {
+      pack3d.spin = 0;
+      snapped = true;
+      wakePack();
+      multiStartRaf = requestAnimationFrame(step);
+      return;
+    }
+    onReady();
+  };
+  multiStartRaf = requestAnimationFrame(step);
+}
+
 function autoTear(event) {
-  if (session.opening || session.swapping || session.grip || dialog.open || session.screen !== 'home' || (event.detail > 0 && clickBlocked)) return;
+  if (session.opening || session.batchOpening || session.swapping || session.grip || dialog.open || session.screen !== 'home' || (event.detail > 0 && clickBlocked)) return;
   if (!hasPack()) return;
   if (needsPastName()) return;
   dismissGuide();
   cancelTearFrame();
   createPending();
+  if (pack3d.ok && !motion.matches && pack3d.spin > 0.025) {
+    session.opening = true;
+    pouch.setAttribute('aria-busy', 'true');
+    waitForPackSettle({
+      minFrames: 1,
+      isStillActive: () => session.screen === 'home' && session.opening,
+      onReady: animateTear,
+    });
+    return;
+  }
   animateTear();
 }
 
@@ -871,30 +919,12 @@ function startMultiPull() {
     }
   };
 
-  if (fromOtherScreen || pack3d.spin > 0.02) {
-    pack3d.spin = 0;
-    pack3d.face = 1;
-    pack3d.flyStart = 0;
-    pack3d.fly = 0;
-    markPackLayoutDirty();
-    clearMouthFx();
-    setTear(0);
-    wakePack();
-    const waitFrames = fromOtherScreen ? 2 : 1;
-    let left = waitFrames;
-    const step = () => {
-      multiStartRaf = 0;
-      if (session.screen !== 'home' || !session.batchOpening) {
-        recoverPackInput();
-        return;
-      }
-      if (--left > 0) {
-        multiStartRaf = requestAnimationFrame(step);
-        return;
-      }
-      beginTear();
-    };
-    multiStartRaf = requestAnimationFrame(step);
+  if (fromOtherScreen || (pack3d.ok && !motion.matches && pack3d.spin > 0.025)) {
+    waitForPackSettle({
+      minFrames: fromOtherScreen ? 2 : 1,
+      isStillActive: () => session.screen === 'home' && session.batchOpening,
+      onReady: beginTear,
+    });
     return;
   }
 
