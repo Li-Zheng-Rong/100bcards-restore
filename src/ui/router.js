@@ -131,7 +131,7 @@ export function canBatchOpen() {
 }
 
 export function updateBaseBatchButton() {
-  if (!baseBatchButton) return;
+  if (!baseBatchButton || session.chestBusy) return;
   const { totalCards } = planMultiPull(10);
   baseBatchButton.hidden = totalCards < 2;
   if (totalCards >= 2) {

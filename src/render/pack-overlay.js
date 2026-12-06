@@ -123,18 +123,19 @@ function syncOverlaySize(L, force = false) {
   if (!force && !L.sizeDirty && L.frameBox && L.canvas.width >= miniPack.W && L.canvas.height >= miniPack.H) return;
   const c = L.canvas;
   const cr = c.hidden ? null : c.getBoundingClientRect();
-  const vw = document.documentElement.clientWidth || innerWidth;
-  const vh = document.documentElement.clientHeight || innerHeight;
-  const cw = cr && cr.width > 0 ? cr.width : Math.min(vw, 760);
-  const ch = cr && cr.height > 0 ? cr.height : vh;
-  const cx = cr && cr.width > 0 ? cr.x : (vw - cw) / 2;
-  const cy = cr && cr.width > 0 ? cr.y : 0;
+  const hasRect = Boolean(cr && cr.width > 0 && cr.height > 0);
+  const vw = innerWidth || document.documentElement.clientWidth;
+  const vh = innerHeight || document.documentElement.clientHeight;
+  const cw = hasRect ? cr.width : Math.min(vw, 760);
+  const ch = hasRect ? cr.height : vh;
+  const cx = hasRect ? cr.x : (vw - cw) / 2;
+  const cy = hasRect ? cr.y : 0;
   const dpr = Math.min(mobileRender ? 1.25 : 1.5, devicePixelRatio || 1);
   const w = Math.max(miniPack.W, Math.round(cw * dpr));
   const h = Math.max(miniPack.H, Math.round(ch * dpr));
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   L.frameBox = { x: cx, y: cy, w: cw, h: ch };
-  L.sizeDirty = false;
+  L.sizeDirty = !hasRect;
 }
 
 export function acquireOverlayLayer(filter = '') {

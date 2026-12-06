@@ -12,7 +12,7 @@ import { pack3d } from '../render/pack-stage.js';
 import { session } from '../state/session.js';
 import { dialog } from './dialog.js';
 import { chestShown, levelChest, levelDialog, renderChest } from './level-bar.js';
-import { packCountLabel } from './router.js';
+import { baseBatchButton, mainViewport, packCountLabel } from './router.js';
 import { renderPile, renderTray, syncCurrentPack, tray } from './tray.js';
 
 const CHEST_ODDS = [['base', 60], ['normal', 20], ['blue', 10], ['purple', 5], ['gold', 5]];
@@ -56,13 +56,50 @@ function chestHideLayer() {
   }
 }
 
+function slotTargetRect(slot, clampToTray = true) {
+  const tr = tray.getBoundingClientRect();
+  const art = slot.querySelector('.tray-art') || slot;
+  const w = art.offsetWidth || 52;
+  const h = art.offsetHeight || 70;
+  let x = tr.x + slot.offsetLeft + art.offsetLeft - tray.scrollLeft;
+  const y = tr.y + slot.offsetTop + art.offsetTop;
+  if (clampToTray && tr.width > w) {
+    const minX = tr.x + 8;
+    const maxX = tr.x + tr.width - w - 8;
+    if (maxX >= minX) x = Math.max(minX, Math.min(maxX, x));
+  }
+  return { x, y, w, h };
+}
+
+function isSlotInTrayView(slot) {
+  if (!slot || tray.scrollWidth <= tray.clientWidth) return true;
+  const margin = 14;
+  const left = slot.offsetLeft;
+  const right = left + slot.offsetWidth;
+  return left >= tray.scrollLeft + margin && right <= tray.scrollLeft + tray.clientWidth - margin;
+}
+
+function scrollTrayToSlot(slot) {
+  if (!slot || tray.scrollWidth <= tray.clientWidth) return;
+  const margin = 16;
+  const left = slot.offsetLeft;
+  const right = left + slot.offsetWidth;
+  const viewLeft = tray.scrollLeft + margin;
+  const viewRight = tray.scrollLeft + tray.clientWidth - margin;
+  if (left < viewLeft) {
+    tray.scrollLeft = Math.max(0, left - margin);
+  } else if (right > viewRight) {
+    tray.scrollLeft = Math.min(tray.scrollWidth - tray.clientWidth, right + margin - tray.clientWidth);
+  }
+}
+
 function chestTarget(key) {
   if (key !== save.currentPack) {
-    const canvas = tray.querySelector(`[data-pack="${CSS.escape(key)}"] canvas`);
-    if (canvas) {
-      const r = canvas.getBoundingClientRect();
+    const slot = tray.querySelector(`[data-pack="${CSS.escape(key)}"]`);
+    const canvas = slot?.querySelector('canvas');
+    if (slot && canvas) {
       const mini = [...miniPack.items].find(m => m.canvas === canvas) || { phase: 0, roll: 0 };
-      return { rect: { x: r.x, y: r.y, w: r.width, h: r.height }, pose: t => miniPose(t, mini, 0), slot: canvas.closest('[data-pack]') };
+      return { rect: slotTargetRect(slot, true), pose: t => miniPose(t, mini, 0), slot };
     }
   }
   const r = pack3d.canvas.getBoundingClientRect();
@@ -95,9 +132,11 @@ function chestIdle() {
   if (chestFx.flights.length || chestFx.queue.length || chestFx.timer) return;
   chestFx.nextAt = 0;
   session.chestUnlaunched = 0;
+  session.chestFlying = {};
   chestHideLayer();
   if (session.chestBusy) {
     setChestLock(false);
+    renderPile();
     renderChest();
     kickMini();
   }
@@ -105,19 +144,22 @@ function chestIdle() {
 
 function chestLand(key, to, tier) {
   session.chestIncoming[key] = Math.max(0, (session.chestIncoming[key] ?? 0) - 1);
-  if (to.slot) {
+  session.chestFlying[key] = Math.max(0, (session.chestFlying[key] ?? 0) - 1);
+  let burstRect = to.rect;
+  if (to.slot && to.slot.isConnected) {
     const c = to.slot.querySelector('.tray-count');
     c.textContent = packCountLabel(key);
     to.slot.style.visibility = '';
-    to.slot.classList.remove('landed');
+    to.slot.classList.remove('tray-new', 'landed');
     void to.slot.offsetWidth;
     to.slot.classList.add('landed');
+    burstRect = slotTargetRect(to.slot, true);
   } else if (pack3d.packKey !== save.currentPack) {
     syncCurrentPack();
   } else {
     renderPile();
   }
-  chestBurst(to.rect.x + to.rect.w / 2, to.rect.y + to.rect.h / 2, tier, Boolean(to.big));
+  chestBurst(burstRect.x + burstRect.w / 2, burstRect.y + burstRect.h / 2, tier, Boolean(to.big));
   sfx('flip');
 }
 
@@ -135,7 +177,12 @@ function chestLoopFrame(now) {
     return;
   }
   if (L) clearOverlayLayer(L);
-  const layoutSig = `${tray.scrollLeft}|${tray.children.length}|${save.currentPack}|${innerWidth}x${innerHeight}`;
+  const nextTrayFlight = chestFx.flights.find(f => f.key !== save.currentPack);
+  if (nextTrayFlight) {
+    const nextSlot = tray.querySelector(`[data-pack="${CSS.escape(nextTrayFlight.key)}"]`);
+    if (nextSlot && !isSlotInTrayView(nextSlot)) scrollTrayToSlot(nextSlot);
+  }
+  const layoutSig = `${Math.round(tray.scrollLeft)}|${tray.children.length}|${save.currentPack}|${baseBatchButton?.hidden ? 1 : 0}|${Math.round(mainViewport.scrollTop)}|${innerWidth}x${innerHeight}`;
   for (const f of chestFx.flights) {
     if (!f.targetCache || f.targetSig !== layoutSig) {
       f.targetCache = chestTarget(f.key);
@@ -236,15 +283,12 @@ function chestLaunch(key) {
     emit(cx, cr.y + cr.height * 0.4, 20 + tier * 14, { colors: DOT_COLORS[tier], angle: -Math.PI / 2, spread: 1.6, speed: [60, 240 + tier * 60], life: [0.5, 1.1], size: [1.2, 3.2], gravity: 260, drag: 1.8 });
     if (tier) ripples(cx, cr.y + cr.height / 2, TIER_COLORS[tier], tier, 30 + tier * 12, 0.6, 0.1);
   });
+  session.chestFlying[key] = (session.chestFlying[key] ?? 0) + 1;
   if (key !== save.currentPack) {
     if (!tray.querySelector(`[data-pack="${CSS.escape(key)}"]`)) renderTray();
     const slot = tray.querySelector(`[data-pack="${CSS.escape(key)}"]`);
     if (slot) {
-      const trRect = tray.getBoundingClientRect();
-      const sr = slot.getBoundingClientRect();
-      if (sr.left < trRect.left || sr.right > trRect.right) {
-        slot.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'nearest' });
-      }
+      if (!chestFx.flights.some(f => f.key !== save.currentPack)) scrollTrayToSlot(slot);
       prewarmMiniPack(slot.querySelector('canvas'), !chestFx.flights.length);
     }
   }
@@ -318,6 +362,7 @@ export function cancelChestFlights() {
   clearTimeout(chestLidTimer);
   levelChest.classList.remove('pop');
   session.chestIncoming = {};
+  session.chestFlying = {};
   session.chestUnlaunched = 0;
   setChestLock(false);
   renderTray();

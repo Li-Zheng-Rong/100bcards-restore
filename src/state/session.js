@@ -18,6 +18,7 @@ export const session = {
   chestFlightsCount: 0,
   chestUnlaunched: 0,
   chestIncoming: {},
+  chestFlying: {},
   levelFrom: null,
   batchOpening: false,
   multiBestTier: null,

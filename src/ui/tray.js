@@ -35,7 +35,7 @@ export function renderPile() {
 }
 
 export function renderTray() {
-  const others = ownedPacks().filter(key => key !== save.currentPack);
+  const others = ownedPacks().filter(key => key !== save.currentPack && (shownCount(key) > 0 || (session.chestFlying[key] ?? 0) > 0));
   const wanted = new Set(others);
   const existing = new Map([...tray.children].map(slot => [slot.dataset.pack, slot]));
   let added = false;
@@ -53,7 +53,7 @@ export function renderTray() {
     if (!slot) {
       slot = document.createElement('button');
       slot.type = 'button';
-      slot.className = 'tray-pack tray-new';
+      slot.className = shownCount(key) > 0 ? 'tray-pack tray-new' : 'tray-pack';
       slot.setAttribute('role', 'listitem');
       slot.dataset.pack = key;
       slot.setAttribute('aria-label', packKind(key).name + ' ' + packCards(key) + '张');

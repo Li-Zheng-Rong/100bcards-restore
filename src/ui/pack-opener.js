@@ -12,7 +12,7 @@ import { NAME_POOLS } from '../data/demographics.js';
 import { NAME_LANGS } from '../data/name-packs.js';
 import { mobileRender } from '../render/canvas-utils.js';
 import { TIER_COLORS, burstFx, emit } from '../render/fx.js';
-import { pack3d, paintPackTextures, wakePack } from '../render/pack-stage.js';
+import { clearMouthFx, markPackLayoutDirty, pack3d, paintPackTextures, wakePack } from '../render/pack-stage.js';
 import { glowTier, session } from '../state/session.js';
 import { byId } from '../utils/dom.js';
 import { endCeremony } from './card-ceremony.js';
@@ -27,6 +27,7 @@ import { hasPack, renderTray, syncCurrentPack } from './tray.js';
 import { checkTrophies, dockToQueue, nextBanner, trophyDay, trophyOnPack } from './trophies.js';
 
 let tearFrame = 0;
+let multiStartRaf = 0;
 let clickBlocked = false;
 let pendingMulti = null;
 const dragThreshold = 6;
@@ -428,6 +429,11 @@ function cancelTearFrame() {
   tearFrame = 0;
 }
 
+function cancelMultiStart() {
+  if (multiStartRaf) cancelAnimationFrame(multiStartRaf);
+  multiStartRaf = 0;
+}
+
 function springBack() {
   cancelTearFrame();
   if (session.progress === 0 || motion.matches) { setTear(0); return; }
@@ -616,6 +622,7 @@ function prepareNext() {
 }
 
 function recoverPackInput() {
+  cancelMultiStart();
   pendingMulti = null;
   session.multiBestTier = null;
   session.batchOpening = false;
@@ -829,7 +836,8 @@ function startMultiPull() {
   if (session.batchOpening || session.opening || session.swapping || session.grip || session.chestBusy || dialog.open || !levelDialog.hidden) return;
   const plan = planMultiPull(10);
   if (plan.totalCards < 2 || !plan.packs.length) return;
-  if (session.screen !== 'home') {
+  const fromOtherScreen = session.screen !== 'home';
+  if (fromOtherScreen) {
     endMultiCeremony();
     show('home');
     syncCurrentPack();
@@ -844,16 +852,53 @@ function startMultiPull() {
   }
   session.batchOpening = true;
   baseBatchButton.disabled = true;
-  try {
-    dismissGuide();
-    cancelTearFrame();
-    pendingMulti = executeMultiPull(plan);
-    session.multiBestTier = pendingMulti.bestTier;
-    animateTear();
-  } catch (e) {
-    console.warn('Multi pull interrupted', e);
-    recoverPackInput();
+  dismissGuide();
+  cancelTearFrame();
+  cancelMultiStart();
+
+  const beginTear = () => {
+    if (session.screen !== 'home' || !session.batchOpening) {
+      recoverPackInput();
+      return;
+    }
+    try {
+      pendingMulti = executeMultiPull(plan);
+      session.multiBestTier = pendingMulti.bestTier;
+      animateTear();
+    } catch (e) {
+      console.warn('Multi pull interrupted', e);
+      recoverPackInput();
+    }
+  };
+
+  if (fromOtherScreen || pack3d.spin > 0.02) {
+    pack3d.spin = 0;
+    pack3d.face = 1;
+    pack3d.flyStart = 0;
+    pack3d.fly = 0;
+    markPackLayoutDirty();
+    clearMouthFx();
+    setTear(0);
+    wakePack();
+    const waitFrames = fromOtherScreen ? 2 : 1;
+    let left = waitFrames;
+    const step = () => {
+      multiStartRaf = 0;
+      if (session.screen !== 'home' || !session.batchOpening) {
+        recoverPackInput();
+        return;
+      }
+      if (--left > 0) {
+        multiStartRaf = requestAnimationFrame(step);
+        return;
+      }
+      beginTear();
+    };
+    multiStartRaf = requestAnimationFrame(step);
+    return;
   }
+
+  beginTear();
 }
 
 export function initPackOpener() {
