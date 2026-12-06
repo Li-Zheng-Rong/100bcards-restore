@@ -784,6 +784,7 @@ function finishPack() {
       pack3d.flyStart = 0;
       session.multiBestTier = null;
       session.opening = false;
+      session.batchOpening = false;
       pouch.removeAttribute('aria-busy');
       baseBatchButton.disabled = false;
       try { setTear(0); } catch (e) { console.warn('Pack reset interrupted', e); }

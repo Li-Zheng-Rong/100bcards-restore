@@ -18,12 +18,21 @@ body[data-screen="multi"] .frame {
 }
 
 .multi-head {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  padding: 0 42px;
   text-align: center;
+}
+
+.multi-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
 }
 
 .multi-title-row {
@@ -71,12 +80,14 @@ body[data-screen="multi"] .frame {
 }
 .multi-packs:empty { display: none; }
 
-/* Strictly 5 columns (2 rows x 5 columns for 10 cards) */
+/* Strictly 5 columns (2 rows x 5 columns for 10 cards), auto-scaled so 2 rows + actions always fit in one viewport */
 .multi-grid {
-  width: 100%;
+  width: min(100%, calc((100vh - 210px) * 1.6));
+  width: min(100%, calc((100svh - 210px) * 1.6));
+  margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: clamp(5px, 1.4vw, 14px);
+  gap: clamp(5px, 1.2vw, 12px);
   perspective: 1200px;
 }
 

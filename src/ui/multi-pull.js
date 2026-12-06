@@ -65,6 +65,7 @@ function updateAgainButton() {
 export function endMultiCeremony() {
   clearMultiTimers();
   multiAnimating = false;
+  session.batchOpening = false;
   multiSkipBtn.hidden = true;
   clearTransientFx();
   dimEl.style.opacity = '0';
@@ -378,16 +379,32 @@ export function initMultiPull() {
     renderPerson(entry.person, 'multi', false);
   });
 
-  byId('multiBackHome').addEventListener('click', () => {
-    if (multiAnimating) return;
+  const closeToHome = () => {
     sfx('nav');
+    endMultiCeremony();
     multiBatch = null;
+    session.opening = false;
+    session.batchOpening = false;
     session.onPrepareNext?.();
+  };
+
+  byId('multiBackHome').addEventListener('click', closeToHome);
+  byId('multiClose').addEventListener('click', closeToHome);
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || session.screen !== 'multi') return;
+    if (multiAnimating) {
+      sfx('tick');
+      settleGridNow();
+    } else {
+      closeToHome();
+    }
   });
 
   multiAgainBtn.addEventListener('click', () => {
     if (multiAnimating) return;
     sfx('tick');
+    endMultiCeremony();
     multiBatch = null;
     session.onMultiAgain?.();
   });

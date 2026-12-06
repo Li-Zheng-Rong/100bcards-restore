@@ -97,7 +97,7 @@ export function ownedPacks() {
 }
 
 // Plans an ordered pack sequence for multi-pull: current pack first, then tray order,
-// skipping interactive name packs, stopping once accumulated cards >= targetCards.
+// skipping interactive name packs, strictly capped so totalCards never exceeds targetCards.
 export function planMultiPull(targetCards = 10) {
   const all = ownedPacks();
   const ordered = save.currentPack && all.includes(save.currentPack)
@@ -110,8 +110,9 @@ export function planMultiPull(targetCards = 10) {
     const avail = shownCount(key);
     if (avail <= 0) continue;
     const perPack = packCards(key);
+    if (totalCards + perPack > targetCards) break;
     let take = 0;
-    while (take < avail && totalCards < targetCards) {
+    while (take < avail && totalCards + perPack <= targetCards) {
       take++;
       totalCards += perPack;
     }
