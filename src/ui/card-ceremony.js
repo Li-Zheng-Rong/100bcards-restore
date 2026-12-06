@@ -28,7 +28,7 @@ function dimTo(value) {
   dim.style.opacity = String(value);
 }
 
-export function cardCenter() {
+function cardCenter() {
   const r = cardEl.getBoundingClientRect();
   return [r.x + r.width / 2, r.y + r.height / 2, r];
 }
@@ -53,7 +53,7 @@ export function ceremony(person, cue = null) {
 
   at(REVEAL_DONE[tier], () => {
     ctaRow.classList.remove('waiting');
-    if (session.resultSource !== 'batch' && !session.revealQueue.length) {
+    if (!session.revealQueue.length) {
       session.onCheckTrophies?.();
     }
   });
@@ -130,7 +130,7 @@ export function ceremony(person, cue = null) {
       floatDots(x, y, 3, 80, r.width * 1.4);
     });
     for (const d of [4200, 4380, 4560, 4820, 5100]) at(d, () => play('bloop', 3));
-    at(5440, () => { play('bloop', 3); if (cue) session.onBatchWaitCue?.(cue); });
+    at(5440, () => { play('bloop', 3); });
     at(5600, () => {
       const end = performance.now() + 2400;
       const drift = () => {
@@ -140,7 +140,7 @@ export function ceremony(person, cue = null) {
       };
       drift();
     });
-    at(SSR_EFFECT_END, () => { dimTo(0); if (cue) session.onBatchVisualFinished?.(cue); });
+    at(SSR_EFFECT_END, () => { dimTo(0); });
     return;
   }
 
@@ -196,7 +196,6 @@ export function ceremony(person, cue = null) {
   });
   at(6400, () => {
     play('urLand');
-    if (cue) session.onBatchWaitCue?.(cue);
     cardEl.classList.remove('foil', 'dissolve');
     const [x, y, r] = cardCenter();
     ripples(x, y, colors, 6, big * 1.1, 2.4, 0.24);
@@ -214,7 +213,7 @@ export function ceremony(person, cue = null) {
     };
     drift();
   });
-  at(UR_EFFECT_END, () => { dimTo(0); rays.classList.remove('go'); if (cue) session.onBatchVisualFinished?.(cue); });
+  at(UR_EFFECT_END, () => { dimTo(0); rays.classList.remove('go'); });
 }
 
 export function setupTwinkles() {

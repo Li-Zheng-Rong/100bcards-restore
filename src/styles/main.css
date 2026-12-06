@@ -1,6 +1,7 @@
-/* Domain-organized stylesheet manifest (fonts -> tokens -> home -> card -> views). */
+/* Domain-organized stylesheet manifest (fonts -> tokens -> home -> card -> multi -> views). */
 @import "./fonts.css";
 @import "./tokens.css";
 @import "./home.css";
 @import "./card.css";
+@import "./multi.css";
 @import "./views.css";

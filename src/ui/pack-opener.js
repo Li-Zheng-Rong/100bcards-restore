@@ -12,23 +12,23 @@ import { NAME_POOLS } from '../data/demographics.js';
 import { NAME_LANGS } from '../data/name-packs.js';
 import { mobileRender } from '../render/canvas-utils.js';
 import { TIER_COLORS, burstFx, emit } from '../render/fx.js';
-import { pack3d, wakePack } from '../render/pack-stage.js';
+import { pack3d, paintPackTextures, wakePack } from '../render/pack-stage.js';
 import { glowTier, session } from '../state/session.js';
 import { byId } from '../utils/dom.js';
-import { ctaRow, endCeremony } from './card-ceremony.js';
-import { card, renderCardStack, renderPerson } from './card-view.js';
+import { endCeremony } from './card-ceremony.js';
+import { renderCardStack, renderPerson } from './card-view.js';
 import { dialog, openDialog } from './dialog.js';
 import { addCharge, gainExp, levelDialog, levelShown, levelUpFx, playCharge, renderLevel, shownFromSave } from './level-bar.js';
 import { cancelChestFlights } from './level-chest.js';
 import { updateMarketDot } from './market.js';
-import { baseBatchButton, canBatchOpen, counters, packWrap, pouch, show, shownCount, stage } from './router.js';
-import { hasPack, ownedPacks, syncCurrentPack } from './tray.js';
+import { endMultiCeremony, showMultiResult } from './multi-pull.js';
+import { baseBatchButton, canBatchOpen, counters, ownedPacks, packWrap, planMultiPull, pouch, show, shownCount, stage } from './router.js';
+import { hasPack, renderTray, syncCurrentPack } from './tray.js';
 import { checkTrophies, dockToQueue, nextBanner, trophyDay, trophyOnPack } from './trophies.js';
 
-let batchTimer = 0;
-let batchCue = null;
 let tearFrame = 0;
 let clickBlocked = false;
+let pendingMulti = null;
 const dragThreshold = 6;
 const PACK_GLOW = [[0.72, 0.78, 0.9], [0.25, 0.5, 1], [0.6, 0.35, 1], [1, 0.62, 0.15], [1, 0.55, 0.8]];
 
@@ -587,13 +587,13 @@ function animateTear() {
 
 function prepareNext() {
   if (session.opening || session.batchOpening) return;
-  const fromBatch = session.screen === 'result' && session.resultSource === 'batch';
-  if (fromBatch) clearBatchPlayback();
+  const fromMulti = session.screen === 'multi' || (session.screen === 'result' && session.resultSource === 'multi');
   endCeremony();
+  endMultiCeremony();
   session.revealQueue = [];
   renderCardStack(0);
   show('home');
-  if (fromBatch) {
+  if (fromMulti) {
     const before = levelShown.lv;
     shownFromSave();
     renderLevel();
@@ -616,7 +616,10 @@ function prepareNext() {
 }
 
 function recoverPackInput() {
-  stopBaseBatch();
+  pendingMulti = null;
+  session.multiBestTier = null;
+  session.batchOpening = false;
+  baseBatchButton.disabled = false;
   cancelTearFrame();
   session.opening = false;
   clickBlocked = false;
@@ -684,11 +687,121 @@ function collectPendingPack(batch = false) {
   return person;
 }
 
+function executeMultiPull(plan) {
+  const entries = [];
+  const pityProgress = packPityProgress();
+  const drawCtx = {
+    owned: ownedHistoricalStages(save.keys),
+    recentNames: new Set(save.keys.slice(-99).map(item => identityOf(Number(item.split(':')[0])).name)),
+  };
+  const collectOne = (who, queue) => {
+    collectCard(who, queue);
+    drawCtx.owned.add(personKey(who));
+    drawCtx.recentNames.add(who.name);
+    advancePackPity(pityProgress, who.tier);
+  };
+
+  trophyDay();
+
+  for (const run of plan.packs) {
+    const packKey = run.key;
+    const cardsPerPack = packCards(packKey);
+    for (let p = 0; p < run.count; p++) {
+      if (!(save.packs[packKey] > 0)) break;
+      const packPeople = [];
+      // Consume any pre-drawn pending cards for this exact pack first.
+      if (session.pending && (save.pending?.pack ?? BASIC_PACK) === packKey) {
+        const first = session.pending;
+        const rest = save.pending?.rest;
+        session.pending = null;
+        collectOne(first, save.pending?.queue ?? save.drama.queue);
+        packPeople.push(first);
+        if (rest) {
+          for (const item of rest) {
+            const who = applyWish(loadPerson(item.key), item.wishId);
+            collectOne(who, item.queue);
+            packPeople.push(who);
+          }
+        } else {
+          for (let n = 1; n < cardsPerPack; n++) {
+            const next = drawFromPack(packKey, save.drama, pityProgress.lv, drawCtx);
+            const who = availableWish(next.person, new Set(save.wishHistory));
+            collectOne(who, next.queue);
+            packPeople.push(who);
+          }
+        }
+        save.pending = null;
+      } else {
+        for (let n = 0; n < cardsPerPack; n++) {
+          const next = drawFromPack(packKey, save.drama, pityProgress.lv, drawCtx);
+          const who = availableWish(next.person, new Set(save.wishHistory));
+          collectOne(who, next.queue);
+          packPeople.push(who);
+        }
+      }
+
+      save.draws++;
+      save.packs[packKey]--;
+      if (!save.packs[packKey]) delete save.packs[packKey];
+
+      const tiers = packPeople.map(who => who.tier);
+      trophyOnPack(packKey, packPeople);
+      pityAfterPack(packPeople);
+      tiers.forEach(gainExp);
+
+      for (const who of packPeople) entries.push({ person: who, packKey });
+    }
+  }
+
+  if (session.pending && !save.packs[save.pending?.pack ?? BASIC_PACK]) {
+    session.pending = null;
+    save.pending = null;
+  }
+  if (!save.packs[save.currentPack]) {
+    save.currentPack = ownedPacks()[0] ?? BASIC_PACK;
+  }
+  storeSave();
+  counters();
+
+  const bestTier = entries.reduce((best, e) => Math.max(best, e.person.tier), 0);
+  return { entries, packRuns: plan.packs, bestTier };
+}
+
 function finishPack() {
+  if (pendingMulti) {
+    if (session.opening || session.progress < 1) return;
+    session.opening = true;
+    pouch.setAttribute('aria-busy', 'true');
+    const batch = pendingMulti;
+    pendingMulti = null;
+    const rect = pouch.getBoundingClientRect();
+    stage.classList.add('opening');
+    pack3d.flyStart = performance.now();
+    wakePack();
+    const best = batch.bestTier;
+    window.setTimeout(() => {
+      stage.classList.remove('opening');
+      pack3d.flyStart = 0;
+      session.multiBestTier = null;
+      session.opening = false;
+      pouch.removeAttribute('aria-busy');
+      baseBatchButton.disabled = false;
+      try { setTear(0); } catch (e) { console.warn('Pack reset interrupted', e); }
+      try {
+        showMultiResult(batch.entries, batch.packRuns, batch.bestTier);
+      } catch (e) {
+        console.warn('Multi result presentation interrupted', e);
+        recoverPackInput();
+      }
+    }, motion.matches ? 45 : 470);
+    try { burstFx(rect, best); sfx('burst', best); } catch (e) { console.warn('Pack burst interrupted', e); }
+    return;
+  }
+
   if (session.opening || session.progress < 1 || !session.pending || !hasPack()) return;
   session.opening = true;
   pouch.setAttribute('aria-busy', 'true');
-  const person = collectPendingPack(session.batchOpening);
+  const person = collectPendingPack(false);
   const rect = pouch.getBoundingClientRect();
   stage.classList.add('opening');
   pack3d.flyStart = performance.now();
@@ -702,8 +815,7 @@ function finishPack() {
     pouch.removeAttribute('aria-busy');
     try { setTear(0); } catch (e) { console.warn('Pack reset interrupted', e); }
     try {
-      if (session.batchOpening) showBatchCard(person);
-      else renderPerson(person, 'home', true);
+      renderPerson(person, 'home', true);
     } catch (e) {
       console.warn('Card presentation interrupted', e);
       recoverPackInput();
@@ -712,87 +824,33 @@ function finishPack() {
   try { burstFx(rect, best); sfx('burst', best); } catch (e) { console.warn('Pack burst interrupted', e); }
 }
 
-function clearBatchPlayback() {
-  const cue = batchCue;
-  batchCue = null;
-  clearTimeout(batchTimer);
-  batchTimer = 0;
-  if (!cue) return;
-  cue.unlisten?.();
-  for (const source of cue.sources) { try { source.stop(); } catch {} }
-}
-
-function stopBaseBatch() {
-  clearBatchPlayback();
-  session.batchOpening = false;
-  baseBatchButton.disabled = false;
-  card.inert = false;
-  byId('favoriteButton').disabled = false;
-  if (session.screen === 'result' && session.resultSource === 'batch') {
-    ctaRow.hidden = false;
-    ctaRow.classList.remove('waiting');
+function startMultiPull() {
+  if (session.batchOpening || session.opening || session.swapping || session.grip || session.chestBusy || dialog.open || !levelDialog.hidden) return;
+  const plan = planMultiPull(10);
+  if (plan.totalCards < 2 || !plan.packs.length) return;
+  if (session.screen !== 'home') {
+    endMultiCeremony();
+    show('home');
+    syncCurrentPack();
   }
-}
-
-function batchVisualFinished(cue, quick = false) {
-  if (batchCue !== cue || !session.batchOpening) return;
-  cue.visualFinished = true;
-  cue.quick = quick;
-  if (!cue.waiting && !document.hidden) {
-    batchTimer = setTimeout(advanceBaseBatch, quick ? 520 : 0);
+  const leadKey = plan.packs[0].key;
+  if (leadKey !== save.currentPack) {
+    if (session.pending) parkPending();
+    save.currentPack = leadKey;
+    pack3d.packKey = leadKey;
+    paintPackTextures();
+    renderTray();
   }
-}
-
-function waitForBatchCue(cue) {
-  if (batchCue !== cue || !session.batchOpening || !cue.finished || cue.context.state !== 'running') return;
-  const { context } = cue;
-  cue.waiting = true;
-  const stopWatching = () => {
-    context.removeEventListener('statechange', onState);
-    cue.unlisten = null;
-  };
-  const onState = () => {
-    if (document.hidden || context.state === 'running') return;
-    stopWatching();
-    cue.waiting = false;
-    if (cue.visualFinished) batchVisualFinished(cue, cue.quick);
-  };
-  cue.unlisten = stopWatching;
-  context.addEventListener('statechange', onState);
-  cue.finished.then(() => {
-    if (batchCue !== cue || !cue.waiting) return;
-    stopWatching();
-    cue.waiting = false;
-    advanceBaseBatch();
-  });
-}
-
-export function presentBatchCard(person) {
-  clearBatchPlayback();
-  batchCue = { sources: [], end: 0, finished: null, visualFinished: false, waiting: false };
-  renderPerson(person, 'batch', true, batchCue);
-}
-
-function showBatchCard(person) {
-  checkTrophies();
-  session.batchOpening = (save.packs[BASIC_PACK] ?? 0) > 0;
-  presentBatchCard(person);
-  if (!session.batchOpening) baseBatchButton.disabled = false;
-}
-
-function advanceBaseBatch() {
-  batchTimer = 0;
-  if (!session.batchOpening || session.screen !== 'result' || document.hidden) return;
-  if (save.currentPack !== BASIC_PACK || !hasPack()) { stopBaseBatch(); return; }
+  session.batchOpening = true;
+  baseBatchButton.disabled = true;
   try {
-    createPending();
-    if (!session.pending || save.pending?.pack !== BASIC_PACK) { stopBaseBatch(); return; }
-    const person = collectPendingPack(true);
-    session.pending = null;
-    showBatchCard(person);
+    dismissGuide();
+    cancelTearFrame();
+    pendingMulti = executeMultiPull(plan);
+    session.multiBestTier = pendingMulti.bestTier;
+    animateTear();
   } catch (e) {
-    console.warn('Batch draw interrupted', e);
-    session.pending = savedPending();
+    console.warn('Multi pull interrupted', e);
     recoverPackInput();
   }
 }
@@ -800,8 +858,7 @@ function advanceBaseBatch() {
 export function initPackOpener() {
   session.onParkPending = parkPending;
   session.onPrepareNext = prepareNext;
-  session.onBatchWaitCue = waitForBatchCue;
-  session.onBatchVisualFinished = batchVisualFinished;
+  session.onMultiAgain = startMultiPull;
 
   dialog.addEventListener('click', event => {
     if (!event.target.closest('[data-past]')) return;
@@ -821,17 +878,7 @@ export function initPackOpener() {
   pouch.addEventListener('lostpointercapture', endGrip);
 
   baseBatchButton.addEventListener('click', () => {
-    if (session.batchOpening || session.opening || session.swapping || session.grip || session.chestBusy || dialog.open
-        || !levelDialog.hidden || session.screen !== 'home' || !canBatchOpen()) return;
-    session.batchOpening = true;
-    baseBatchButton.disabled = true;
-    try { dismissGuide(); cancelTearFrame(); createPending(); animateTear(); }
-    catch (e) { console.warn('Batch opening interrupted', e); recoverPackInput(); }
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (!session.batchOpening || session.screen !== 'result' || session.resultSource !== 'batch' || !session.viewed) return;
-    if (document.hidden) { clearBatchPlayback(); endCeremony(); return; }
-    presentBatchCard(session.viewed);
+    if (session.screen !== 'home' || !canBatchOpen()) return;
+    startMultiPull();
   });
 }

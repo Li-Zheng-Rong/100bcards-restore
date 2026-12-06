@@ -79,7 +79,7 @@
             </button>
           </div>
         </div>
-        <button type="button" class="base-batch" id="baseBatchButton" hidden>基础包连抽</button>
+        <button type="button" class="base-batch" id="baseBatchButton" hidden>十连抽</button>
         <div class="tray-wrap" id="trayWrap">
           <div class="tray-shell">
             <div class="tray" id="tray" role="list" aria-label="我的卡包"></div>
@@ -114,6 +114,27 @@
             <span class="arrow" data-icon="arrow"></span>
           </button>
         </div>
+      </section>
+
+      <section class="multi-result" id="multiResultView" aria-label="十连抽结果" hidden>
+        <div class="multi-head">
+          <div class="multi-title-row">
+            <h2 id="multiTitle">十连结果</h2>
+            <div class="multi-summary" id="multiSummary"></div>
+          </div>
+          <p class="multi-packs" id="multiPacks"></p>
+        </div>
+        <div class="multi-grid" id="multiGrid" role="list"></div>
+        <p class="multi-hint" id="multiHint">点击任意卡片查看详情</p>
+        <div class="multi-actions" id="multiActions">
+          <button type="button" class="multi-home-btn" id="multiBackHome">返回主页</button>
+          <button type="button" class="primary multi-again-btn" id="multiAgainButton">
+            <span class="lead" data-icon="star"></span>
+            <span id="multiAgainLabel">再来十连</span>
+            <span class="arrow" data-icon="arrow"></span>
+          </button>
+        </div>
+        <button type="button" class="multi-skip" id="multiSkip" hidden>跳过动画</button>
       </section>
 
       <section class="market" id="marketView" aria-labelledby="marketTitle" hidden>

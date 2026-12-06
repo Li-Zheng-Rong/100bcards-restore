@@ -16,7 +16,8 @@ import { prepareCardBackArt, renderPerson } from './card-view.js';
 import { dialog, openDialog } from './dialog.js';
 import { levelDialog, renderLevel } from './level-bar.js';
 import { renderMarket } from './market.js';
-import { presentBatchCard, setTear } from './pack-opener.js';
+import { refreshMultiLabels } from './multi-pull.js';
+import { setTear } from './pack-opener.js';
 import { fitDock, fitTitle, packWrap, sharedDock, stage, tabIds, updateSharedDock } from './router.js';
 import { SAVE_ICON, openSaveTransfer } from './save-transfer.js';
 import { renderTray } from './tray.js';
@@ -218,9 +219,9 @@ export function initBootstrap() {
     if (session.screen === 'market') renderMarket();
     if (session.screen === 'trophy') renderTrophies();
     if (session.screen === 'binder') renderBinder();
+    if (session.screen === 'multi') refreshMultiLabels();
     if (session.screen === 'result' && session.viewed) {
-      if (session.resultSource === 'batch' && session.batchOpening) presentBatchCard(session.viewed);
-      else renderPerson(session.viewed, session.resultSource);
+      renderPerson(session.viewed, session.resultSource);
     }
     requestAnimationFrame(() => { fitTitle(); fitDock(); });
   });

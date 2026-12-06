@@ -1,6 +1,7 @@
 // Screen navigation, shared tab dock, home stage elements, counters, and responsive dock/title sizing.
 
 import { AC, icon, sfx } from '../audio/synth.js';
+import { packCards } from '../core/packs.js';
 import { number } from '../core/prng.js';
 import { BASIC_PACK, save, storageIssue, storeSave } from '../core/storage.js';
 import { clearTransientFx } from '../render/fx.js';
@@ -14,6 +15,7 @@ import { endCeremony } from './card-ceremony.js';
 export const views = {
   home: byId('homeView'),
   result: byId('resultView'),
+  multi: byId('multiResultView'),
   binder: byId('binderView'),
   market: byId('marketView'),
   trophy: byId('trophyView'),
@@ -55,6 +57,7 @@ export function show(target) {
       session.onCancelChestFlights?.();
     }
     if (previous === 'result') endCeremony();
+    if (previous === 'multi') session.onEndMultiCeremony?.();
   }
   if (previous === 'home' && target !== 'home') {
     views.home.classList.add('home-entered');
@@ -80,17 +83,60 @@ export function show(target) {
   kickMini();
 }
 
-const BATCH_UNLOCK_LEVEL = 20;
 export const shownCount = key => Math.max(0, (save.packs[key] ?? 0) - (session.chestIncoming[key] ?? 0));
 export const packCountLabel = key => '×' + shownCount(key);
 
+export const isNamePackKey = key => {
+  const base = String(key).split(':')[0];
+  return base === 'past' || base === 'namesake';
+};
+
+export function ownedPacks() {
+  const keys = Object.keys(save.packs).filter(key => save.packs[key] > 0);
+  return keys.includes(BASIC_PACK) ? [BASIC_PACK, ...keys.filter(k => k !== BASIC_PACK)] : keys;
+}
+
+// Plans an ordered pack sequence for multi-pull: current pack first, then tray order,
+// skipping interactive name packs, stopping once accumulated cards >= targetCards.
+export function planMultiPull(targetCards = 10) {
+  const all = ownedPacks();
+  const ordered = save.currentPack && all.includes(save.currentPack)
+    ? [save.currentPack, ...all.filter(k => k !== save.currentPack)]
+    : all;
+  const packs = [];
+  let totalCards = 0;
+  for (const key of ordered) {
+    if (isNamePackKey(key)) continue;
+    const avail = shownCount(key);
+    if (avail <= 0) continue;
+    const perPack = packCards(key);
+    let take = 0;
+    while (take < avail && totalCards < targetCards) {
+      take++;
+      totalCards += perPack;
+    }
+    if (take > 0) packs.push({ key, count: take, cards: take * perPack });
+    if (totalCards >= targetCards) break;
+  }
+  return { packs, totalCards };
+}
+
+export function multiPullLabel(totalCards) {
+  return totalCards >= 10 ? '十连抽' : `${totalCards}连抽`;
+}
+
 export function canBatchOpen() {
-  return save.level.lv >= BATCH_UNLOCK_LEVEL && save.currentPack === BASIC_PACK && shownCount(BASIC_PACK) > 0;
+  return planMultiPull(10).totalCards >= 2;
 }
 
 export function updateBaseBatchButton() {
   if (!baseBatchButton) return;
-  baseBatchButton.hidden = !canBatchOpen();
+  const { totalCards } = planMultiPull(10);
+  baseBatchButton.hidden = totalCards < 2;
+  if (totalCards >= 2) {
+    const label = multiPullLabel(totalCards);
+    if (baseBatchButton.textContent !== label) baseBatchButton.textContent = label;
+  }
 }
 
 let freshTimer = 0;

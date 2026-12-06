@@ -20,6 +20,7 @@ export const session = {
   chestIncoming: {},
   levelFrom: null,
   batchOpening: false,
+  multiBestTier: null,
   revealQueue: [],
   revealTotal: 1,
   dockCharges: [],
@@ -29,14 +30,16 @@ export const session = {
   onRecoverChargeFx: null,
   onClearTrophyText: null,
   onCheckTrophies: null,
-  onBatchWaitCue: null,
-  onBatchVisualFinished: null,
   onParkPending: null,
   onPrepareNext: null,
   onShowBinder: null,
+  onReturnToMulti: null,
+  onMultiAgain: null,
+  onEndMultiCeremony: null,
 };
 
 export function glowTier() {
+  if (session.multiBestTier !== null) return session.multiBestTier;
   return Math.max(session.pending?.tier ?? 0, ...(save.pending?.rest ?? []).map(card => card.tier ?? 0));
 }
 

@@ -8,7 +8,7 @@ import { isMiniInputBusy, kickMini, miniPack, mountMiniPack, runPackSwap, swap3d
 import { pack3d, paintPackTextures, wakePack } from '../render/pack-stage.js';
 import { session } from '../state/session.js';
 import { byId } from '../utils/dom.js';
-import { packCountLabel, shownCount, stage, updateBaseBatchButton } from './router.js';
+import { ownedPacks, packCountLabel, shownCount, stage, updateBaseBatchButton } from './router.js';
 
 export const tray = byId('tray');
 const trayWrap = byId('trayWrap');
@@ -20,11 +20,6 @@ function finishTrayDrag(event) {
   if (!trayDrag || (event && event.pointerId !== trayDrag.id)) return;
   trayDrag = null;
   tray.classList.remove('is-dragging');
-}
-
-export function ownedPacks() {
-  const keys = Object.keys(save.packs).filter(key => save.packs[key] > 0);
-  return keys.includes('base:1') ? ['base:1', ...keys.filter(k => k !== 'base:1')] : keys;
 }
 
 export const hasPack = () => save.packs[save.currentPack] > 0;

@@ -8,11 +8,11 @@ import { TOTAL, clamp, number, randomFor } from '../core/prng.js';
 import { isNamesakeCard, save, storeSave } from '../core/storage.js';
 import { LANG, toHant, trNode } from '../i18n/index.js';
 import { TAU, mobileRender } from '../render/canvas-utils.js';
-import { DOT_COLORS, emit } from '../render/fx.js';
+import { emit } from '../render/fx.js';
 import { drawCardBack, portrait } from '../render/portraits.js';
 import { session } from '../state/session.js';
 import { byId } from '../utils/dom.js';
-import { cardCenter, ceremony, ctaRow, endCeremony, setupTwinkles } from './card-ceremony.js';
+import { ceremony, ctaRow, endCeremony, setupTwinkles } from './card-ceremony.js';
 import { dialog, openDialog } from './dialog.js';
 import { counters, show, views } from './router.js';
 
@@ -176,7 +176,7 @@ export function prepareCardBackArt() {
   drawCardBack(texture);
   texture.toBlob(blob => {
     if (!blob) { cardBackArtStarted = false; return; }
-    cardStage.style.setProperty('--card-back-art', `url(${URL.createObjectURL(blob)})`);
+    document.documentElement.style.setProperty('--card-back-art', `url(${URL.createObjectURL(blob)})`);
   });
 }
 
@@ -260,7 +260,7 @@ const UR_MOTES = Array.from({ length: 16 }, (_, i) => {
 function updateAgain(source) {
   const label = byId('againLabel');
   const dots = byId('againDots');
-  byId('resultBack').style.visibility = source === 'home' || source === 'batch' ? 'hidden' : '';
+  byId('resultBack').style.visibility = source === 'home' ? 'hidden' : '';
   const multiCard = source === 'home' && session.revealTotal > 1;
   byId('againButton').classList.toggle('pack-progress', multiCard);
   const prog = byId('resultProgress');
@@ -272,19 +272,11 @@ function updateAgain(source) {
     dots.innerHTML = Array.from({ length: session.revealTotal }, (_, i) => `<i class="${i < shown ? 'on' : ''}"></i>`).join('');
     return;
   }
-  label.textContent = source === 'batch' ? '返回开包' : '下一包';
+  label.textContent = '下一包';
   dots.innerHTML = '';
 }
 
-function batchRarityParticles(tier) {
-  if (!tier || motion.matches) return;
-  const [, y, rect] = cardCenter();
-  for (const [x, direction] of [[rect.left, Math.PI], [rect.right, 0]]) {
-    emit(x, y, tier === 2 ? 14 : 6, { colors: DOT_COLORS[tier], angle: direction, spread: 1.8, speed: [25, 105], life: [0.21, 0.34], size: [1.4, 3.2], gravity: -28, drag: 2.2, jitter: rect.width * 0.5 });
-  }
-}
-
-export function renderPerson(p, source, animate = false, cue = null) {
+export function renderPerson(p, source, animate = false) {
   session.viewed = p;
   session.resultSource = source;
   const owner = save.pastLives?.[personKey(p)];
@@ -293,9 +285,7 @@ export function renderPerson(p, source, animate = false, cue = null) {
   line.textContent = owner ? owner + '的前世是：' : '';
 
   endCeremony();
-  const batch = source === 'batch';
-  const quick = batch && p.tier < 3;
-  const reveal = animate && !quick && !motion.matches;
+  const reveal = animate && !motion.matches;
   const shown = tagsPerRow();
   const tags = p.tags.slice(0, shown).map(tagMarkup).join('') + (p.tags.length > shown ? `<button class="ability-more" data-more-tags>查看更多<b>${p.tags.length}</b></button>` : '');
   const lifeKnown = p.life !== null;
@@ -305,8 +295,8 @@ export function renderPerson(p, source, animate = false, cue = null) {
   const role = p.role ? ' · ' + safeHtml(p.role) : '';
   const grade = RARITIES[p.tier].key;
 
-  cardStage.className = 'card-stage ' + grade + (reveal ? '' : ' lit') + (quick ? ' batch-rarity' : '');
-  card.className = `card rarity-frame ${grade}${reveal ? ' hold' : ''}${quick ? ' batch-flip' : ''}`;
+  cardStage.className = 'card-stage ' + grade + (reveal ? '' : ' lit');
+  card.className = `card rarity-frame ${grade}${reveal ? ' hold' : ''}`;
   renderCardStack(source === 'home' && session.revealTotal > 1 ? session.revealTotal : 0, reveal);
   card.innerHTML = `<div class="card-body">${[1, 2, 3].map(z => `<i class="edge" style="--z:-${z}px"></i>`).join('')}${reveal && p.tier ? '<div class="card-back" aria-hidden="true"></div>' : ''}<div class="card-inner">${reveal && p.tier === 4 ? '<div class="foil-skin" aria-hidden="true"><i></i></div>' : ''}${p.tier === 3 ? `<div class="twinkles" aria-hidden="true">${'<i></i>'.repeat(11)}</div>` : ''}${p.tier === 4 ? `<div class="ur-motes" aria-hidden="true">${UR_MOTES}</div>` : ''}<div class="portrait"><canvas width="672" height="352" aria-hidden="true"></canvas><div class="portrait-meta">${serialMarkup(p)}</div></div>
     <div class="record"><div class="record-content"><div class="name-row"><span class="rarity name-grade ${grade}">${grade}</span><h2 id="personName" tabindex="-1">${safeHtml(nameOf(p))}</h2><span class="card-score" aria-label="${p.score} 分">${p.score}</span></div><p class="origin"><span>${birthLabel(p)}出生</span> · ${origin}<br>${calendar(p.year)} · ${p.female ? '女' : '男'}${role}</p>
@@ -319,11 +309,11 @@ export function renderPerson(p, source, animate = false, cue = null) {
   if (LANG !== 'zh') trNode(card);
   if (reveal && p.tier) prepareCardBackArt();
   portrait(card.querySelector('.portrait canvas'), p);
-  byId('resultBackLabel').textContent = source === 'binder' ? '返回图鉴' : source === 'gift' ? '返回' : '返回开包';
+  byId('resultBackLabel').textContent = source === 'binder' ? '返回图鉴' : source === 'multi' ? '返回十连' : source === 'gift' ? '返回' : '返回开包';
   updateAgain(source);
-  ctaRow.hidden = source === 'binder' || source === 'gift' || session.batchOpening;
-  card.inert = session.batchOpening;
-  byId('favoriteButton').disabled = session.batchOpening;
+  ctaRow.hidden = source === 'binder' || source === 'multi' || source === 'gift';
+  card.inert = false;
+  byId('favoriteButton').disabled = false;
   byId('shareRow').hidden = source !== 'binder' || isNamesakeCard(personKey(p));
   fitCardSig = '';
   favoriteState();
@@ -334,14 +324,7 @@ export function renderPerson(p, source, animate = false, cue = null) {
   setupTwinkles();
   ctaRow.classList.toggle('waiting', reveal);
   if (reveal) {
-    ceremony(p, cue);
-  } else if (batch && cue) {
-    if (quick) batchRarityParticles(p.tier);
-    sfx('reveal', p.tier, cue);
-    session.onBatchWaitCue?.(cue);
-    session.onBatchVisualFinished?.(cue, true);
-  } else if (quick) {
-    batchRarityParticles(p.tier);
+    ceremony(p);
   } else if (source === 'home' && !session.revealQueue.length) {
     session.onCheckTrophies?.();
   }
@@ -370,7 +353,7 @@ function resetTilt() {
 }
 
 function canAdvanceResult() {
-  return session.screen === 'result' && session.resultSource !== 'binder' && !session.batchOpening && !dialog.open
+  return session.screen === 'result' && session.resultSource !== 'binder' && session.resultSource !== 'multi' && !dialog.open
     && !ctaRow.classList.contains('waiting') && !cardStage.classList.contains('advancing');
 }
 
@@ -442,6 +425,7 @@ export function initCardView() {
   byId('resultBack').addEventListener('click', () => {
     sfx('nav');
     if (session.resultSource === 'binder') session.onShowBinder?.();
+    else if (session.resultSource === 'multi') session.onReturnToMulti?.();
     else session.onPrepareNext?.();
   });
   byId('favoriteButton').addEventListener('click', event => {
