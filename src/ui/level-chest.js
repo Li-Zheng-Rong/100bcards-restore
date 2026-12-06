@@ -12,14 +12,14 @@ import { pack3d } from '../render/pack-stage.js';
 import { session } from '../state/session.js';
 import { dialog } from './dialog.js';
 import { chestShown, levelChest, levelDialog, renderChest } from './level-bar.js';
-import { baseBatchButton, mainViewport, packCountLabel } from './router.js';
+import { baseBatchButton, packCountLabel } from './router.js';
 import { renderPile, renderTray, syncCurrentPack, tray } from './tray.js';
 
 const CHEST_ODDS = [['base', 60], ['normal', 20], ['blue', 10], ['purple', 5], ['gold', 5]];
 const CHEST_T = 1700;
 const CHEST_GAP = 500;
 
-const chestFx = { layer: null, flights: [], raf: 0, queue: [], timer: 0, nextAt: 0 };
+const chestFx = { layer: null, flights: [], raf: 0, queue: [], timer: 0, nextAt: 0, scrollVer: 0, scrolledFlight: null, scrolledSig: '' };
 const chestTier = key => (key === 'base:1' ? 0 : SHELF_TIER[shelfOf(key)] ?? 0);
 const lerpBox = (a, b, e) => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, w: a.w + (b.w - a.w) * e, h: a.h + (b.h - a.h) * e });
 const chestEase = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -94,6 +94,7 @@ function scrollTrayToSlot(slot) {
   }
   if (nextLeft !== tray.scrollLeft) {
     tray.scrollLeft = nextLeft;
+    chestFx.scrollVer++;
     prewarmVisibleMinis(tray);
   }
 }
@@ -136,6 +137,8 @@ function chestIdle() {
   session.chestFlightsCount = chestFx.flights.length;
   if (chestFx.flights.length || chestFx.queue.length || chestFx.timer) return;
   chestFx.nextAt = 0;
+  chestFx.scrolledFlight = null;
+  chestFx.scrolledSig = '';
   session.chestUnlaunched = 0;
   session.chestFlying = {};
   chestHideLayer();
@@ -152,13 +155,13 @@ function chestLand(key, to, tier) {
   session.chestFlying[key] = Math.max(0, (session.chestFlying[key] ?? 0) - 1);
   let burstRect = to.rect;
   if (to.slot && to.slot.isConnected) {
+    burstRect = slotTargetRect(to.slot, true);
     const c = to.slot.querySelector('.tray-count');
     c.textContent = packCountLabel(key);
     to.slot.style.visibility = '';
     to.slot.classList.remove('tray-new', 'landed');
     void to.slot.offsetWidth;
     to.slot.classList.add('landed');
-    burstRect = slotTargetRect(to.slot, true);
   } else if (pack3d.packKey !== save.currentPack) {
     syncCurrentPack();
   } else {
@@ -182,12 +185,16 @@ function chestLoopFrame(now) {
     return;
   }
   if (L) clearOverlayLayer(L);
-  const nextTrayFlight = chestFx.flights.find(f => f.key !== save.currentPack);
-  if (nextTrayFlight) {
+  const trayCount = tray.children.length;
+  const scrollCheckSig = `${trayCount}|${innerWidth}x${innerHeight}`;
+  const nextTrayFlight = chestFx.flights.find(f => f.key !== save.currentPack) || null;
+  if (nextTrayFlight && (chestFx.scrolledFlight !== nextTrayFlight || chestFx.scrolledSig !== scrollCheckSig)) {
+    chestFx.scrolledFlight = nextTrayFlight;
+    chestFx.scrolledSig = scrollCheckSig;
     const nextSlot = tray.querySelector(`[data-pack="${CSS.escape(nextTrayFlight.key)}"]`);
     if (nextSlot && !isSlotInTrayView(nextSlot)) scrollTrayToSlot(nextSlot);
   }
-  const layoutSig = `${Math.round(tray.scrollLeft)}|${tray.children.length}|${save.currentPack}|${baseBatchButton?.hidden ? 1 : 0}|${Math.round(mainViewport.scrollTop)}|${innerWidth}x${innerHeight}`;
+  const layoutSig = `${chestFx.scrollVer}|${trayCount}|${save.currentPack}|${baseBatchButton?.hidden ? 1 : 0}|${innerWidth}x${innerHeight}`;
   for (const f of chestFx.flights) {
     if (!f.targetCache || f.targetSig !== layoutSig) {
       f.targetCache = chestTarget(f.key);
@@ -359,6 +366,8 @@ export function cancelChestFlights() {
   clearTimeout(chestFx.timer);
   chestFx.timer = 0;
   chestFx.nextAt = 0;
+  chestFx.scrolledFlight = null;
+  chestFx.scrolledSig = '';
   for (const f of chestFx.flights) chestReleaseFlight(f);
   chestFx.flights.length = 0;
   chestFx.queue.length = 0;
@@ -376,7 +385,7 @@ export function cancelChestFlights() {
 }
 
 function openChest() {
-  if (session.chestBusy || chestShown() < 1 || session.screen !== 'home' || session.opening || session.grip || session.swapping || dialog.open || !levelDialog.hidden) return;
+  if (session.chestBusy || chestShown() < 1 || session.screen !== 'home' || session.opening || session.batchOpening || session.grip || session.swapping || dialog.open || !levelDialog.hidden) return;
   const count = chestShown();
   const requestedAt = performance.now();
   setChestLock(true);

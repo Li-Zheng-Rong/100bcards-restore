@@ -146,12 +146,13 @@ function buildGridDom(entries, packRuns, bestTier) {
 }
 
 function flipTile(tile, person, big) {
+  const tier = person.tier;
+  const needFx = !motion.matches && tier > 0;
+  const center = needFx ? tileCenter(tile) : null;
   tile.classList.remove('tease-3', 'tease-4');
   tile.classList.add('flipped');
-  if (motion.matches) return;
-  const tier = person.tier;
-  if (tier === 0) return;
-  const [x, y, r] = tileCenter(tile);
+  if (!center) return;
+  const [x, y, r] = center;
   const colors = TIER_COLORS[tier];
   if (tier === 1) {
     emit(x, y, 10, { colors, spread: TAU, speed: [35, 130], life: [0.3, 0.65], size: [1.1, 2.4], gravity: 40, drag: 2.2, jitter: r.width * 0.35 });

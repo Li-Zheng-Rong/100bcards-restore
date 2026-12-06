@@ -148,7 +148,7 @@ function claimGoldPack(button, state) {
 }
 
 function showMarket() {
-  if (session.opening || session.chestBusy || session.screen === 'market') return;
+  if (session.opening || session.batchOpening || session.chestBusy || session.screen === 'market') return;
   sfx('nav');
   renderMarket();
   show('market');

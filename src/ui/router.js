@@ -45,6 +45,7 @@ export function updateSharedDock(target) {
 
 export function show(target) {
   const previous = session.screen;
+  const hadWinScroll = target !== previous && window.scrollY !== 0;
   if (target !== previous && Object.prototype.hasOwnProperty.call(tabIds, previous)) {
     tabScroll[previous] = mainViewport.scrollTop;
   }
@@ -73,7 +74,7 @@ export function show(target) {
   for (const key of Object.keys(views)) views[key].hidden = key !== target;
   updateSharedDock(target);
   if (target !== previous) {
-    if (window.scrollY) window.scrollTo(0, 0);
+    if (hadWinScroll) window.scrollTo(0, 0);
     if (Object.prototype.hasOwnProperty.call(tabIds, target)) {
       const nextScroll = tabScroll[target] ?? 0;
       if (mainViewport.scrollTop !== nextScroll) mainViewport.scrollTop = nextScroll;
@@ -196,7 +197,7 @@ const ENTRY_ICONS = {
 
 export function initRouter() {
   byId('homeButton').addEventListener('click', () => {
-    if (session.opening || session.chestBusy || session.screen === 'home') return;
+    if (session.opening || session.batchOpening || session.chestBusy || session.screen === 'home') return;
     sfx('nav');
     session.onPrepareNext?.();
   });

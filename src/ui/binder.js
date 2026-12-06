@@ -107,7 +107,7 @@ export function initBinder() {
   document.addEventListener('langchange', paintBinderSort);
 
   byId('binderButton').addEventListener('click', () => {
-    if (session.opening || session.chestBusy || session.screen === 'binder') return;
+    if (session.opening || session.batchOpening || session.chestBusy || session.screen === 'binder') return;
     sfx('nav');
     showBinder();
   });

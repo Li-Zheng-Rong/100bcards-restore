@@ -290,7 +290,7 @@ function oddsPct(weights, i) {
 }
 
 function levelUpDialog() {
-  if (session.screen !== 'home' || session.opening || session.grip) { blockForLevel(); return; }
+  if (session.screen !== 'home' || session.opening || session.batchOpening || session.grip) { blockForLevel(); return; }
   const open = !levelDialog.hidden && levelDialogFrom !== null;
   const from = open ? levelDialogFrom : session.levelFrom;
   const to = levelShown.lv;
@@ -321,7 +321,7 @@ function levelUpDialog() {
 }
 
 function announceTrophyUpgrade() {
-  if (!trophyUpgradePending || session.screen !== 'home' || session.opening || session.grip) return;
+  if (!trophyUpgradePending || session.screen !== 'home' || session.opening || session.batchOpening || session.grip) return;
   trophyUpgradePending = false;
   const before = levelShown.lv;
   for (const item of [...chargeQueue, ...activeChargeItems, ...session.dockCharges, ...fastTrophyItems]) {

@@ -122,7 +122,7 @@ export function initTray() {
   tray.addEventListener('click', event => {
     if (suppressTrayClick && event.detail > 0) { suppressTrayClick = false; return; }
     const item = event.target.closest('[data-pack]');
-    if (!item || session.swapping || session.opening || session.grip || session.progress > 0) return;
+    if (!item || session.swapping || session.opening || session.batchOpening || session.chestBusy || session.grip || session.progress > 0) return;
     const key = item.dataset.pack;
     const old = save.currentPack;
     const trayCanvas = item.querySelector('canvas');

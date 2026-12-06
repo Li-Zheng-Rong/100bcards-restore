@@ -1007,7 +1007,7 @@ export function warmPackLabels(currentKey, keys, softwareGl = false, isInputBusy
   const warm = [currentKey, ...keys.filter(k => k !== currentKey)].slice(0, 4);
   const next = () => {
     if (document.hidden || session.screen !== 'home') return;
-    if (session.opening || session.grip || session.swapping || session.chestBusy || isDialogOpen() || isInputBusy()) {
+    if (session.opening || session.batchOpening || session.grip || session.swapping || session.chestBusy || isDialogOpen() || isInputBusy()) {
       labelWarmTimer = setTimeout(next, 300);
       return;
     }

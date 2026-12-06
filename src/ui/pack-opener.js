@@ -462,7 +462,7 @@ function dismissGuide() {
 }
 
 function beginGrip(event) {
-  if (session.opening || session.swapping || dialog.open || session.screen !== 'home' || session.grip || event.button !== 0 || !event.isPrimary) return;
+  if (session.opening || session.batchOpening || session.swapping || dialog.open || session.screen !== 'home' || session.grip || event.button !== 0 || !event.isPrimary) return;
   if (!hasPack()) return;
   if (session.chestBusy && shownCount(save.currentPack) < 1) cancelChestFlights();
   if (needsPastName()) { clickBlocked = true; return; }
