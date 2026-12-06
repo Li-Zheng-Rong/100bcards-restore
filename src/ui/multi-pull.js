@@ -19,10 +19,10 @@ const multiTitle = byId('multiTitle');
 const multiSummary = byId('multiSummary');
 const multiPacks = byId('multiPacks');
 const multiGrid = byId('multiGrid');
+const multiHint = byId('multiHint');
 const multiActions = byId('multiActions');
 const multiAgainBtn = byId('multiAgainButton');
 const multiAgainLabel = byId('multiAgainLabel');
-const multiSkipBtn = byId('multiSkip');
 const dimEl = byId('dim');
 const splashEl = byId('urSplash');
 
@@ -34,6 +34,7 @@ const TILE_UR_MOTES = Array.from({ length: 8 }, (_, i) => {
 let multiTimers = [];
 let multiBatch = null;
 let multiAnimating = false;
+let multiAnimStartAt = 0;
 
 function at(ms, fn) {
   multiTimers.push(setTimeout(fn, ms));
@@ -66,13 +67,16 @@ export function endMultiCeremony() {
   clearMultiTimers();
   multiAnimating = false;
   session.batchOpening = false;
-  multiSkipBtn.hidden = true;
+  multiView.classList.remove('animating', 'dimmed');
   clearTransientFx();
   dimEl.style.opacity = '0';
-  multiView.classList.remove('dimmed');
   splashEl.classList.remove('go');
   rays.classList.remove('go');
   beat.classList.remove('go');
+}
+
+function setMultiHint(zhText) {
+  multiHint.textContent = LANG === 'zh' ? zhText : tr(zhText);
 }
 
 function settleGridNow() {
@@ -81,6 +85,7 @@ function settleGridNow() {
     tile.classList.add('dealt', 'flipped');
     tile.classList.remove('tease-3', 'tease-4', 'foil', 'dissolve');
   });
+  setMultiHint('点击任意卡片查看详情');
   multiActions.classList.remove('waiting');
   multiView.classList.add('settled');
   session.batchOpening = false;
@@ -175,6 +180,9 @@ function runMultiCeremony(entries, bestTier) {
   }
 
   multiAnimating = true;
+  multiAnimStartAt = performance.now();
+  multiView.classList.add('animating');
+  setMultiHint('点击空白处跳过动画');
   multiActions.classList.add('waiting');
   const tiles = [...multiGrid.querySelectorAll('.multi-card')];
   const big = Math.max(innerWidth, innerHeight);
@@ -240,10 +248,6 @@ function runMultiCeremony(entries, bestTier) {
       bubble(cx, innerHeight + 10, 44, { colors, spreadX: innerWidth * 0.55, size: [4, 15], rise: [140, 300], life: [2.0, 3.0], window: 1.6 });
     });
   }
-
-  at(480, () => {
-    if (multiAnimating) multiSkipBtn.hidden = false;
-  });
 
   // Phase B: Deal all cards into 2x5 grid face-down
   const dealStep = 40;
@@ -316,7 +320,8 @@ function runMultiCeremony(entries, bestTier) {
   // Phase D: Settle & unlock actions
   at(climaxEnd, () => {
     multiAnimating = false;
-    multiSkipBtn.hidden = true;
+    multiView.classList.remove('animating');
+    setMultiHint('点击任意卡片查看详情');
     multiActions.classList.remove('waiting');
     multiView.classList.add('settled');
     session.batchOpening = false;
@@ -358,20 +363,17 @@ export function initMultiPull() {
   session.onReturnToMulti = returnToMultiResult;
   session.onEndMultiCeremony = endMultiCeremony;
 
-  multiSkipBtn.addEventListener('click', () => {
-    if (!multiAnimating) return;
+  document.addEventListener('click', event => {
+    if (!multiAnimating || session.screen !== 'multi') return;
+    if (performance.now() - multiAnimStartAt < 150) return;
+    if (event.target.closest('#multiClose')) return;
     sfx('tick');
     settleGridNow();
   });
 
   multiGrid.addEventListener('click', event => {
     const tile = event.target.closest('[data-multi-idx]');
-    if (!tile || !multiBatch) return;
-    if (multiAnimating) {
-      sfx('tick');
-      settleGridNow();
-      return;
-    }
+    if (!tile || !multiBatch || multiAnimating) return;
     const idx = Number(tile.dataset.multiIdx);
     const entry = multiBatch.entries[idx];
     if (!entry) return;

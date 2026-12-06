@@ -1245,7 +1245,7 @@ if(I18N.en)Object.assign(I18N.en.words,{
   '再来十连':'Draw 10 Again',
   '返回主页':'Back Home',
   '点击任意卡片查看详情':'Tap any card for details',
-  '跳过动画':'Skip',
+  '点击空白处跳过动画':'Tap anywhere to skip',
   '存档管理':'Save Data',
   '当前存档':'Current save',
   '导出存档':'Export save',
